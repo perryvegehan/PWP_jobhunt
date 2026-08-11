@@ -94,6 +94,13 @@ score_threshold: 7.0
 max_per_digest: 5
 ```
 
+`max_age_days` defaults to **30** (drop postings older than 30 days). Set it to
+`null` in `config.yaml` to disable, or override for one run:
+
+```bash
+python -m jobhunt run --max-age-days 14
+```
+
 > **`sde` does not match "Software Development Engineer".** They share no
 > substring. Use `\bsde\b` for the acronym *and* list the spelled-out variants
 > separately, or you'll silently miss half of Amazon-style postings. There's a
@@ -102,7 +109,8 @@ max_per_digest: 5
 ### 3. Build your profile
 
 ```bash
-cp .env.example .env      # add ANTHROPIC_API_KEY
+cp .env.example .env
+# set LLM_PROVIDER=gemini and GEMINI_API_KEY=... (or anthropic / groq)
 python -m jobhunt profile --resume resume.pdf
 ```
 
@@ -113,14 +121,36 @@ are the fallback for providers that can't take documents.
 This writes `profile.json`. It's gitignored — read it, fix anything the model
 got wrong, and keep it out of version control.
 
-### 4. Run it
+### 4. Email setup (SMTP)
+
+Digests are delivered by **email only** (no WhatsApp / chat bots).
+
+| `.env` key | Value |
+|---|---|
+| `SMTP_USER` | your Gmail address |
+| `SMTP_PASS` | a Gmail [App Password](https://myaccount.google.com/apppasswords) (16 chars), **not** your login password |
+| `MAIL_TO` | where the digest should arrive |
+
+2-Step Verification must be on before Google will issue an App Password.
+
+For the weekday GitHub Action, set the same values as repo **secrets**
+(`SMTP_USER`, `SMTP_PASS`, `MAIL_TO`) under Settings → Secrets and variables → Actions.
+
+### 5. Run it
 
 ```bash
 python -m jobhunt run                    # build the digest
-python -m jobhunt run --send             # ...and email it
+python -m jobhunt run --send             # ...and email it (MAIL_TO in .env)
+python -m jobhunt run --max-age-days 14  # freshness window for this run only
 python -m jobhunt run --limit 10         # cost guard while tuning
 python -m jobhunt run --no-draft         # screen only, skip the expensive pass
+python -m jobhunt recent                 # newest tracked jobs (for `applied`)
+python -m jobhunt applied <job_id>       # mark a role as applied
 ```
+
+`--send` also emails **empty-day diagnostics** when nothing cleared the filters
+(title / location / stale / already-seen counts), so quiet mornings still show
+up in your inbox.
 
 ---
 
@@ -182,7 +212,7 @@ Repository **secrets** to set (Settings → Secrets and variables → Actions):
 | `PROFILE_JSON` | the entire contents of your local `profile.json` |
 | `ANTHROPIC_API_KEY` | (or `GEMINI_API_KEY` / `GROQ_API_KEY`) |
 | `SMTP_USER` / `SMTP_PASS` | Gmail address + **App Password**, not your login |
-| `MAIL_TO` | where the digest goes |
+| `MAIL_TO` | where the digest goes (same value you put in local `.env`) |
 
 Optional repository **variables**: `LLM_PROVIDER`, `SCREEN_PROVIDER`,
 `DRAFT_PROVIDER`, `SCREEN_MODEL`, `DRAFT_MODEL`.
@@ -207,10 +237,10 @@ jobhunt/
   mailer.py      SMTP
   store.py       seen.json dedupe + tracker + CSV export
   mock.py        fixtures in each ATS's native JSON shape
-  cli.py         argparse: profile / run / applied / stats
+  cli.py         argparse: profile / run / applied / stats / recent
 config.yaml      filters, thresholds, paths
 companies.yaml   boards to poll
-tests/           55 tests, no network, no key
+tests/           offline suite, no network, no key
 ```
 
 HTTP is kept out of the parsers on purpose. Each `parse_*(slug, company, body)`

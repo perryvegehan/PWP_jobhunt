@@ -346,7 +346,7 @@ for you on a schedule, for free, with your laptop closed.
    | `GEMINI_API_KEY` | your key (or `GROQ_API_KEY` / `ANTHROPIC_API_KEY`) |
    | `SMTP_USER` | your Gmail address |
    | `SMTP_PASS` | your 16-character App Password |
-   | `MAIL_TO` | where the digest should go |
+   | `MAIL_TO` | where the digest should go (same as `MAIL_TO` in your local `.env`) |
 
    And these under **Variables**:
 

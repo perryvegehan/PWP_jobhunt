@@ -56,6 +56,7 @@ filters:
   allow_remote: true
 
   # Drop postings older than this. Set to null to disable.
+  # Override per run: python -m jobhunt run --max-age-days 14
   # Boards often re-stamp `updated_at`, so this is a soft signal, not a promise.
   max_age_days: 30
 
