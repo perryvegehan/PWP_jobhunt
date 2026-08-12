@@ -1,65 +1,46 @@
 # jobhunt
 
-A personal job-search agent. It reads public ATS APIs every morning, throws away
-the ~99% that don't fit you, scores what's left against your resume, drafts an
-application kit for the best few, and emails you a digest.
+Personal job-search agent. Every weekday morning it:
 
-**It never submits an application.** It finds, filters, ranks and drafts. You
-read the digest, edit the cover note, and press submit yourself.
+1. Pulls open roles from public ATS boards (Greenhouse, Lever, Ashby)
+2. Drops ~99% with free regex / location / freshness filters
+3. Scores what’s left against your resume (LLM)
+4. Drafts an application kit for the best few
+5. Emails you a short digest
+
+**It never applies for you.** You read the digest, edit the cover note, and submit yourself.
 
 ```
-2000 postings  →  40 candidates  →  5 in your inbox
-   fetch          regex/location      LLM screen
-                  /freshness gate     + draft
-                  (free, no LLM)
+~3000 postings  →  ~20 candidates  →  ~5 in your inbox
+     fetch           prefilter              LLM screen + draft
+                   (no LLM cost)
 ```
 
-> **New to Python?** Read **[SETUP.md](SETUP.md)** instead — it's a 13-step guide
-> that assumes you have nothing installed. This README assumes you're comfortable
-> with a terminal.
+New to Python? Use **[SETUP.md](SETUP.md)** (step-by-step). This README is the short path.
 
 ---
 
-## Run it in 30 seconds, no API key
+## Quick demo (no API keys)
 
 ```bash
-git clone <your-repo> && cd jobhunt
-python -m venv .venv && .venv/Scripts/activate      # Windows
-# python -m venv .venv && source .venv/bin/activate # macOS/Linux
+git clone git@github.com:abhisheknetradyne/PWP_jobhunt.git
+cd PWP_jobhunt
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 python -m jobhunt run --mock --scorer keyword
+open out/digest.html   # or just open the file in a browser
 ```
 
-`--mock` runs bundled fixtures through the **real parsers** — no network.
-`--scorer keyword` swaps the LLM for a dumb token-overlap stub, so the whole
-pipeline runs with no secrets configured. You should see:
-
-```
-[2/5] filtering
-  prefilter: 12 -> 5 (dropped title=5 location=1 stale=1)
-[3/5] screening 5 jobs (keyword stub — DEV ONLY)
-  3 scored >= 7.0
-[5/5] digest
-  wrote out/digest.html
-
-funnel: 12 scanned -> 5 passed filters -> 5 new -> 3 in digest
-```
-
-Open `out/digest.html` in a browser. That's the email you'd have received.
-
-> The keyword scorer is **dev-only**. It cannot tell a Staff role from a
-> new-grad one and has no idea what the words mean. It exists to prove the
-> plumbing, never to build a digest you'd act on.
+`--mock` uses bundled fixtures through the **real** parsers. `--scorer keyword` is a dumb offline stub — fine for plumbing, not for real applications.
 
 ---
 
-## Set it up for real
+## Real setup
 
-### 1. Point it at companies you'd actually join
+### 1. Companies
 
-Edit `companies.yaml`. The slug is the last path segment of a company's public
-careers board:
+Edit [`companies.yaml`](companies.yaml). Slug = last path segment of the careers board:
 
 | Board URL | `ats` | `slug` |
 |---|---|---|
@@ -67,198 +48,123 @@ careers board:
 | `jobs.lever.co/netlify` | `lever` | `netlify` |
 | `jobs.ashbyhq.com/ramp` | `ashby` | `ramp` |
 
-The shipped list is **examples** — verify each before trusting the output.
-Companies migrate between ATS vendors and slugs go dead. A dead slug prints an
-HTTP status and returns nothing; it never kills the run. Watch the per-board
-counts on stdout: a board reporting 0 every day is a slug that needs fixing.
+Start with 10–15 companies. Dead slugs print an HTTP status and return nothing — they don’t crash the run.
 
-Start with 10–15 companies. A list of 200 is mostly noise.
+No LinkedIn / Naukri — those have no public API and scraping violates their ToS.
 
-**No LinkedIn or Naukri.** Neither has a public API and scraping them violates
-their terms of service. The three ATS endpoints above are documented, unauthenticated,
-and intended to be read.
+### 2. Filters (`config.yaml`)
 
-### 2. Tune the filters
-
-`config.yaml` holds the deterministic gate that runs **before** any LLM call.
-This is the whole cost story — get it right and you spend cents a day.
+Runs **before** any LLM call. This is what keeps cost tiny.
 
 ```yaml
 filters:
-  include_titles: ['\bsde\b', 'software development engineer', ...]
-  exclude_titles: ['\b(staff|principal)\b', '\b(manager)\b', ...]
+  include_titles: ['software engineer', '\bsde\b', ...]
+  exclude_titles: ['\b(staff|principal|senior|manager)\b', ...]
   locations: [bangalore, bengaluru, india]
   allow_remote: true
-  max_age_days: 30
+  max_age_days: 30          # default freshness window
 score_threshold: 7.0
 max_per_digest: 5
 ```
 
-`max_age_days` defaults to **30** (drop postings older than 30 days). Set it to
-`null` in `config.yaml` to disable, or override for one run:
+- Set `max_age_days: null` to disable the age gate.
+- Override for one run: `python -m jobhunt run --max-age-days 14`
 
-```bash
-python -m jobhunt run --max-age-days 14
-```
+> Bare `sde` does **not** match “Software Development Engineer”. Use `\bsde\b` **and** the spelled-out form.
 
-> **`sde` does not match "Software Development Engineer".** They share no
-> substring. Use `\bsde\b` for the acronym *and* list the spelled-out variants
-> separately, or you'll silently miss half of Amazon-style postings. There's a
-> test pinning this.
-
-### 3. Build your profile
+### 3. Secrets (`.env`)
 
 ```bash
 cp .env.example .env
-# set LLM_PROVIDER=gemini and GEMINI_API_KEY=... (or anthropic / groq)
+```
+
+| Variable | Purpose |
+|---|---|
+| `LLM_PROVIDER` | e.g. `gemini` |
+| `GEMINI_API_KEY` | from [Google AI Studio](https://aistudio.google.com/apikey) (or Anthropic / Groq keys) |
+| `SMTP_USER` | your Gmail address |
+| `SMTP_PASS` | Gmail [App Password](https://myaccount.google.com/apppasswords) (16 chars) — **not** your login password |
+| `MAIL_TO` | digest recipient |
+
+### 4. Profile from your resume
+
+```bash
 python -m jobhunt profile --resume resume.pdf
 ```
 
-PDFs go over as a base64 document block (Anthropic and Gemini both read them
-natively — no OCR, no text extraction library). `.txt` and `.md` also work and
-are the fallback for providers that can't take documents.
+Writes gitignored `profile.json`. Skim it and fix anything the model got wrong.
 
-This writes `profile.json`. It's gitignored — read it, fix anything the model
-got wrong, and keep it out of version control.
-
-### 4. Email setup (SMTP)
-
-Digests are delivered by **email only** (no WhatsApp / chat bots).
-
-| `.env` key | Value |
-|---|---|
-| `SMTP_USER` | your Gmail address |
-| `SMTP_PASS` | a Gmail [App Password](https://myaccount.google.com/apppasswords) (16 chars), **not** your login password |
-| `MAIL_TO` | where the digest should arrive |
-
-2-Step Verification must be on before Google will issue an App Password.
-
-For the weekday GitHub Action, set the same values as repo **secrets**
-(`SMTP_USER`, `SMTP_PASS`, `MAIL_TO`) under Settings → Secrets and variables → Actions.
-
-### 5. Run it
+### 5. Run
 
 ```bash
-python -m jobhunt run                    # build the digest
-python -m jobhunt run --send             # ...and email it (MAIL_TO in .env)
-python -m jobhunt run --max-age-days 14  # freshness window for this run only
-python -m jobhunt run --limit 10         # cost guard while tuning
-python -m jobhunt run --no-draft         # screen only, skip the expensive pass
-python -m jobhunt recent                 # newest tracked jobs (for `applied`)
-python -m jobhunt applied <job_id>       # mark a role as applied
+python -m jobhunt run                         # write out/digest.html
+python -m jobhunt run --send                  # also email MAIL_TO
+python -m jobhunt run --send --max-age-days 14
+python -m jobhunt run --limit 10              # cost guard while tuning
+python -m jobhunt recent                      # newest tracked roles
+python -m jobhunt applied "<job_id>"          # mark applied (id is in the digest)
+python -m jobhunt stats
 ```
 
-`--send` also emails **empty-day diagnostics** when nothing cleared the filters
-(title / location / stale / already-seen counts), so quiet mornings still show
-up in your inbox.
+`--send` also emails **empty-day diagnostics** (title / location / stale / already-seen counts) when nothing makes the cut.
+
+Delivery is **email only**.
 
 ---
 
-## Picking providers
+## Daily schedule (GitHub Actions)
 
-Screening reads hundreds of jobs and wants the cheapest decent model. Drafting
-runs ~5 times and wants the best one. So they're configured separately:
+[`.github/workflows/daily.yml`](.github/workflows/daily.yml) runs at **06:00 IST** on weekdays.
 
-```bash
-LLM_PROVIDER=anthropic          # sets both stages
-SCREEN_PROVIDER=groq            # ...override per stage
-DRAFT_PROVIDER=anthropic
-SCREEN_MODEL=claude-haiku-4-5-20251001
-DRAFT_MODEL=claude-sonnet-5
-```
+`seen.json` (dedupe + tracker) is **gitignored** and restored in CI via `actions/cache` — never commit it.
 
-| Provider | Value | Key | PDF resumes | Notes |
-|---|---|---|---|---|
-| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | yes | default; uses the official SDK |
-| Google Gemini | `gemini` | `GEMINI_API_KEY` | yes | generous free tier |
-| Groq | `groq` | `GROQ_API_KEY` | no | very fast, free tier |
-| OpenAI-compatible | `openai-compatible` | `GROQ_API_KEY` + `LLM_BASE_URL` | no | Together, OpenRouter, vLLM |
-| Ollama | `ollama` | none | no | fully local, `OLLAMA_HOST` |
-
-Everything except Anthropic goes over plain `requests`, so you can delete the
-`anthropic` line from `requirements.txt` and still run the whole thing.
-
-Adding a provider is one class in [`jobhunt/providers.py`](jobhunt/providers.py)
-with a `complete()` method, plus an entry in the `PROVIDERS` dict.
-
----
-
-## Tracking
-
-`seen.json` is both the dedupe index and the application tracker — a job you've
-already been shown is never shown again. It's gitignored: it's yours, and
-shipping one would break the first run for anyone who cloned the repo.
-
-```bash
-python -m jobhunt applied "greenhouse:stripe:5501001"   # id is in the digest
-python -m jobhunt stats                                 # + CSV export
-```
-
-`out/tracker.csv` opens in any spreadsheet.
-
----
-
-## Scheduling
-
-[`.github/workflows/daily.yml`](.github/workflows/daily.yml) runs it at 06:00 IST
-on weekdays. `seen.json` is carried between runs with `actions/cache`, not
-committed — it's personal, and a `seen.json` in the repo would mark every job as
-already-seen for anyone who cloned it. Nothing personal ever enters git.
-
-Repository **secrets** to set (Settings → Secrets and variables → Actions):
+Repo **secrets** to set:
 
 | Secret | What |
 |---|---|
-| `PROFILE_JSON` | the entire contents of your local `profile.json` |
-| `ANTHROPIC_API_KEY` | (or `GEMINI_API_KEY` / `GROQ_API_KEY`) |
-| `SMTP_USER` / `SMTP_PASS` | Gmail address + **App Password**, not your login |
-| `MAIL_TO` | where the digest goes (same value you put in local `.env`) |
+| `PROFILE_JSON` | full contents of local `profile.json` |
+| `GEMINI_API_KEY` | (or `ANTHROPIC_API_KEY` / `GROQ_API_KEY`) |
+| `SMTP_USER` / `SMTP_PASS` | Gmail + App Password |
+| `MAIL_TO` | inbox for digests |
 
-Optional repository **variables**: `LLM_PROVIDER`, `SCREEN_PROVIDER`,
-`DRAFT_PROVIDER`, `SCREEN_MODEL`, `DRAFT_MODEL`.
+Optional **variables**: `LLM_PROVIDER`, `SCREEN_MODEL`, `DRAFT_MODEL`, …
 
-Trigger it by hand first — Actions → *daily job digest* → *Run workflow*, with
-`dry_run` ticked to build the digest artifact without emailing.
-
-Gmail needs an [App Password](https://myaccount.google.com/apppasswords); your
-normal password stops working once 2FA is on.
+Smoke-test: Actions → *daily job digest* → *Run workflow* with `dry_run` checked.
 
 ---
 
-## Layout
+## LLM providers
+
+| Provider | `LLM_PROVIDER` | Key | PDF resumes |
+|---|---|---|---|
+| Google Gemini | `gemini` | `GEMINI_API_KEY` | yes |
+| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | yes |
+| Groq | `groq` | `GROQ_API_KEY` | no |
+| OpenAI-compatible | `openai-compatible` | + `LLM_BASE_URL` | no |
+| Ollama | `ollama` | none | no |
+
+Screen cheap, draft strong — override per stage with `SCREEN_PROVIDER` / `DRAFT_PROVIDER` and matching `*_MODEL` vars.
+
+---
+
+## Project layout
 
 ```
 jobhunt/
-  fetch.py       Job dataclass, strip_html, 3 pure parsers, fetch_all
-  prefilter.py   title/location/freshness gate — no LLM, no cost
-  providers.py   the swappable provider interface + 5 backends
-  llm.py         screen() / draft() / build_profile() / keyword stub
-  digest.py      HTML email (inline CSS only — Gmail strips <style>)
+  fetch.py       Job model + ATS parsers + fetch_all
+  prefilter.py   title / location / freshness (no LLM)
+  providers.py   swappable LLM backends
+  llm.py         screen / draft / profile / keyword stub
+  digest.py      HTML email (inline CSS for Gmail)
   mailer.py      SMTP
-  store.py       seen.json dedupe + tracker + CSV export
-  mock.py        fixtures in each ATS's native JSON shape
-  cli.py         argparse: profile / run / applied / stats / recent
-config.yaml      filters, thresholds, paths
+  store.py       seen.json + tracker CSV
+  mock.py        offline fixtures
+  cli.py         profile / run / recent / applied / stats
+config.yaml      filters & thresholds
 companies.yaml   boards to poll
-tests/           offline suite, no network, no key
+.github/workflows/daily.yml
+tests/           offline suite (no network, no keys)
 ```
-
-HTTP is kept out of the parsers on purpose. Each `parse_*(slug, company, body)`
-takes already-decoded JSON and returns `list[Job]`, which is what makes `--mock`
-exercise the real code path instead of a parallel implementation.
-
-Every job gets `job_id = "{ats}:{slug}:{id}"` — globally unique, so the same
-role posted on two boards is still two rows, and a re-run never duplicates.
-
-### ATS quirks the parsers handle
-
-- **Greenhouse** — `content` is HTML-entity-escaped HTML. Unescape *before*
-  stripping tags and again after, or you ship `&amp;` into the prompt.
-- **Lever** — `createdAt` is epoch **milliseconds**. The full JD is split across
-  `descriptionPlain` **+** `lists[].text` **+** `lists[].content` **+**
-  `additionalPlain`; concatenate all four or you lose the requirements section
-  and every job looks unqualified.
-- **Ashby** — skip `isListed: false`; those are unpublished drafts.
 
 ---
 
@@ -268,27 +174,14 @@ role posted on two boards is still two rows, and a re-run never duplicates.
 python -m pytest tests -q
 ```
 
-No network, no API key, no cost. The suite covers:
-
-- each parser against fixtures in its **native** ATS shape
-- the two bugs that cost me an evening each: Lever's epoch-ms timestamps
-  (fixture dates are generated relative to *now*, never hardcoded, so they
-  can't silently age past the freshness gate) and the `\bsde\b` regex
-- prefilter rejects the planted junk: wrong seniority, wrong city, wrong
-  function, a stale posting, an unlisted Ashby draft
-- the LLM layer with the provider stubbed: batching splits at the configured
-  size, JD truncation is applied before send, fenced/preamble/object-or-array
-  JSON all parse, scores land on the right job when returned out of order, a
-  failed batch warns and the run continues, and the draft kit always has every
-  key the digest renders
-
 ---
 
 ## Cost
 
-With ~15 boards, a tight `config.yaml`, Haiku screening and Sonnet drafting,
-this lands in the low single-digit rupees per day. The prefilter is what makes
-that true: nothing reaches a model until it has already passed title, location
-and freshness. Set `SCREEN_PROVIDER=groq` or `gemini` and it's free.
+Tight filters + a cheap screen model (Gemini free tier / Groq / Haiku) keep this in the low single-digit rupees per day — often free. Use `--limit` while tuning so a bad regex can’t burn tokens.
 
-Use `--limit` while tuning filters so a bad regex can't run up a bill.
+---
+
+## License / privacy
+
+Personal tool. Keep `.env`, `profile.json`, `resume.*`, and `seen.json` out of git (already gitignored). Rotate any keys you ever paste into chat.
