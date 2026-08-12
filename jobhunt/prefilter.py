@@ -30,7 +30,11 @@ def _parse_date(value: str | None) -> datetime | None:
     return None
 
 
-def prefilter(jobs: list[Job], cfg: dict) -> list[Job]:
+def prefilter(jobs: list[Job], cfg: dict) -> tuple[list[Job], dict]:
+    """Return (kept jobs, drop stats).
+
+    Stats keys: title, location, age, kept, input, max_age_days.
+    """
     inc = cfg.get("include_titles") or [r"."]
     exc = cfg.get("exclude_titles") or []
     locs = [l.lower() for l in (cfg.get("locations") or [])]
@@ -59,6 +63,9 @@ def prefilter(jobs: list[Job], cfg: dict) -> list[Job]:
 
         kept.append(j)
 
+    stats["kept"] = len(kept)
+    stats["input"] = len(jobs)
+    stats["max_age_days"] = max_age
     print(f"  prefilter: {len(jobs)} -> {len(kept)} "
           f"(dropped title={stats['title']} location={stats['location']} stale={stats['age']})")
-    return kept
+    return kept, stats

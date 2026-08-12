@@ -146,7 +146,7 @@ def test_junk_titles_are_rejected(title):
 
 
 def test_full_mock_funnel_keeps_only_the_five_real_matches():
-    kept = prefilter(fetch_all_mock(), FILTERS)
+    kept, stats = prefilter(fetch_all_mock(), FILTERS)
     titles = sorted(j.title for j in kept)
     assert titles == [
         "Backend Engineer (Go)",
@@ -155,15 +155,38 @@ def test_full_mock_funnel_keeps_only_the_five_real_matches():
         "Software Engineer II, Distributed Systems",
         "Software Engineer, Networking",
     ]
+    assert stats["kept"] == 5
+    assert stats["input"] == len(fetch_all_mock())
 
 
 def test_stale_posting_is_dropped_by_freshness_gate():
-    kept = prefilter(fetch_all_mock(), FILTERS)
-    assert not any("Senior Software Engineer, Platform" == j.title for j in kept)
+    """Planted Senior+stale fixture is excluded by title first; age is tested
+    with a mid-level stale job that would otherwise pass."""
+    from jobhunt.fetch import Job
+    from jobhunt.mock import STALE_DAYS, _ago
+
+    kept_mock, _ = prefilter(fetch_all_mock(), FILTERS)
+    assert not any("Senior Software Engineer, Platform" == j.title for j in kept_mock)
+
+    stale = Job(
+        job_id="gh:x:stale", ats="greenhouse", company="X",
+        title="Backend Engineer", location="Bangalore, India",
+        url="https://example.com", description="Go",
+        posted_at=_ago(STALE_DAYS).isoformat(),
+    )
+    fresh = Job(
+        job_id="gh:x:fresh", ats="greenhouse", company="X",
+        title="Backend Engineer", location="Bangalore, India",
+        url="https://example.com", description="Go",
+        posted_at=_ago(2).isoformat(),
+    )
+    kept, stats = prefilter([stale, fresh], FILTERS)
+    assert [j.job_id for j in kept] == ["gh:x:fresh"]
+    assert stats["age"] == 1
 
 
 def test_wrong_city_dropped_but_remote_kept():
-    kept = prefilter(fetch_all_mock(), FILTERS)
+    kept, _stats = prefilter(fetch_all_mock(), FILTERS)
     assert not any("San Francisco" in (j.location or "") for j in kept)
     assert any("Remote" in (j.location or "") for j in kept)
 
@@ -176,8 +199,8 @@ def test_allow_remote_is_what_lets_an_out_of_region_remote_role_through():
                  title="Backend Engineer", location="Remote - Global",
                  url="https://example.com", description="Go")
 
-    kept_on = prefilter([remote], dict(FILTERS, allow_remote=True))
-    kept_off = prefilter([remote], dict(FILTERS, allow_remote=False))
+    kept_on, _ = prefilter([remote], dict(FILTERS, allow_remote=True))
+    kept_off, _ = prefilter([remote], dict(FILTERS, allow_remote=False))
 
     assert len(kept_on) == 1
     assert kept_off == []
@@ -185,4 +208,45 @@ def test_allow_remote_is_what_lets_an_out_of_region_remote_role_through():
 
 def test_empty_filters_keep_everything():
     jobs = fetch_all_mock()
-    assert len(prefilter(jobs, {})) == len(jobs)
+    kept, stats = prefilter(jobs, {})
+    assert len(kept) == len(jobs)
+    assert stats["kept"] == len(jobs)
+
+
+def test_max_age_days_override_widens_the_window():
+    from jobhunt.fetch import Job
+    from jobhunt.mock import STALE_DAYS, _ago
+
+    stale = Job(
+        job_id="gh:x:stale", ats="greenhouse", company="X",
+        title="Backend Engineer", location="Bangalore, India",
+        url="https://example.com", description="Go",
+        posted_at=_ago(STALE_DAYS).isoformat(),
+    )
+    _kept_default, stats_default = prefilter([stale], FILTERS)
+    kept_off, stats_off = prefilter([stale], dict(FILTERS, max_age_days=None))
+    assert stats_default["age"] == 1
+    assert stats_off["age"] == 0
+    assert stats_off["max_age_days"] is None
+    assert len(kept_off) == 1
+
+
+def test_empty_digest_includes_funnel_diagnostics():
+    from jobhunt import digest as digest_mod
+
+    funnel = {
+        "scanned": 100,
+        "title": 80,
+        "location": 10,
+        "age": 5,
+        "max_age_days": 30,
+        "passed_filters": 5,
+        "already_seen": 5,
+        "candidates": 0,
+        "in_digest": 0,
+    }
+    subject, doc = digest_mod.build([], 100, 0, {"tracked": 5, "applied": 0}, funnel=funnel)
+    assert "scanned 100" in subject
+    assert "Dropped title=80" in doc
+    assert "Already seen: 5" in doc
+    assert "max_age_days=30" in doc

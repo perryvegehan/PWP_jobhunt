@@ -54,6 +54,15 @@ class Store:
             "applied": sum(1 for v in self.data.values() if v.get("applied")),
         }
 
+    def recent(self, limit: int = 20) -> list[tuple[str, dict]]:
+        """Newest-first tracked rows as (job_id, record)."""
+        rows = sorted(
+            self.data.items(),
+            key=lambda kv: kv[1].get("first_seen", ""),
+            reverse=True,
+        )
+        return rows[: max(0, limit)]
+
     def export_csv(self, path: str | Path = "out/tracker.csv") -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)

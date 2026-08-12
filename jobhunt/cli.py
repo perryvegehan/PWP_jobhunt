@@ -58,6 +58,15 @@ def _load_profile(cfg: dict, allow_sample: bool) -> dict | None:
     return None
 
 
+def _send_digest(subject: str, doc: str) -> bool:
+    try:
+        mailer.send(subject, doc)
+        return True
+    except Exception as e:  # bad app password, blocked port, offline
+        print(f"  ! email failed ({type(e).__name__}: {e}) — digest still on disk")
+        return False
+
+
 # ------------------------------------------------------------------ profile --
 def cmd_profile(args) -> int:
     src = Path(args.resume)
@@ -92,7 +101,10 @@ def cmd_run(args) -> int:
     if profile is None:
         return 1
     store = Store(cfg.get("seen_file", "seen.json"))
-    filters = cfg.get("filters", {}) or {}
+    filters = dict(cfg.get("filters", {}) or {})
+    if args.max_age_days is not None:
+        filters["max_age_days"] = args.max_age_days
+        print(f"  --max-age-days {args.max_age_days} (overrides config)")
 
     # ---- 1. fetch
     print("\n[1/5] fetching boards")
@@ -111,19 +123,42 @@ def cmd_run(args) -> int:
 
     # ---- 2. prefilter + dedupe (deterministic, free, no LLM)
     print("\n[2/5] filtering")
-    jobs = prefilter(jobs, filters)
+    jobs, drop_stats = prefilter(jobs, filters)
     passed_filters = len(jobs)
+    before_dedupe = len(jobs)
     jobs = store.unseen(jobs)
-    print(f"  new since last run: {len(jobs)}")
+    already_seen = before_dedupe - len(jobs)
+    print(f"  new since last run: {len(jobs)} (already seen={already_seen})")
     candidates = len(jobs)
     if args.limit:
         jobs = jobs[:args.limit]
         print(f"  --limit {args.limit} applied")
 
+    funnel = {
+        "scanned": scanned,
+        "title": drop_stats.get("title", 0),
+        "location": drop_stats.get("location", 0),
+        "age": drop_stats.get("age", 0),
+        "max_age_days": drop_stats.get("max_age_days"),
+        "passed_filters": passed_filters,
+        "already_seen": already_seen,
+        "candidates": candidates,
+        "in_digest": 0,
+    }
+
     if not jobs:
-        subject, doc = digest_mod.build([], scanned, 0, store.stats())
+        subject, doc = digest_mod.build(
+            [], scanned, 0, store.stats(), funnel=funnel)
         path = digest_mod.write(doc, cfg.get("digest_file", "out/digest.html"))
         print(f"\nnothing new today. preview: {path}")
+        if args.send:
+            print("\n[5/5] digest")
+            print(f"  wrote {path}")
+            if _send_digest(subject, doc):
+                print(f"  mailed empty-day diagnostic")
+        else:
+            print("  --send not passed, email skipped")
+        print(f"subject: {subject}")
         return 0
 
     # ---- 3. screen
@@ -156,6 +191,7 @@ def cmd_run(args) -> int:
     shortlist = sorted([j for j in jobs if (j.score or 0) >= threshold],
                        key=lambda j: j.score or 0, reverse=True)[:top_n]
     print(f"  {len(shortlist)} scored >= {threshold}")
+    funnel["in_digest"] = len(shortlist)
 
     # ---- 4. draft
     print(f"\n[4/5] drafting kits for {len(shortlist)}")
@@ -175,17 +211,14 @@ def cmd_run(args) -> int:
 
     # ---- 5. digest
     print("\n[5/5] digest")
-    subject, doc = digest_mod.build(shortlist, scanned, candidates, store.stats())
+    subject, doc = digest_mod.build(
+        shortlist, scanned, candidates, store.stats(), funnel=funnel)
     path = digest_mod.write(doc, cfg.get("digest_file", "out/digest.html"))
     print(f"  wrote {path}")
 
     sent = False
     if args.send:
-        try:
-            mailer.send(subject, doc)
-            sent = True
-        except Exception as e:  # bad app password, blocked port, offline
-            print(f"  ! email failed ({type(e).__name__}: {e}) — digest still on disk")
+        sent = _send_digest(subject, doc)
     else:
         print("  --send not passed, email skipped")
 
@@ -215,6 +248,30 @@ def cmd_stats(args) -> int:
     return 0
 
 
+def cmd_recent(args) -> int:
+    cfg = _cfg(args.config)
+    store = Store(cfg.get("seen_file", "seen.json"))
+    rows = store.recent(args.limit)
+    if not rows:
+        print("no tracked jobs yet")
+        return 0
+    for jid, row in rows:
+        score = row.get("score")
+        score_s = f"{score:.1f}" if isinstance(score, (int, float)) else "-"
+        flags = []
+        if row.get("emailed"):
+            flags.append("emailed")
+        if row.get("applied"):
+            flags.append("applied")
+        flag_s = ",".join(flags) if flags else "-"
+        print(
+            f"{score_s:>4}  {flag_s:<14}  "
+            f"{row.get('company', '?')} — {row.get('title', '?')}\n"
+            f"      {jid}"
+        )
+    return 0
+
+
 def main(argv=None) -> int:
     _load_env()
     p = argparse.ArgumentParser(
@@ -234,8 +291,14 @@ def main(argv=None) -> int:
                     help="keyword = offline stub, needs no API key ('claude' is an "
                          "alias for 'llm', kept for older docs)")
     sr.add_argument("--no-draft", action="store_true", help="skip the expensive stage")
-    sr.add_argument("--send", action="store_true", help="actually email the digest")
+    sr.add_argument("--send", action="store_true",
+                    help="email the digest (including empty-day diagnostics)")
     sr.add_argument("--limit", type=int, help="cap jobs sent to the LLM (cost guard)")
+    sr.add_argument(
+        "--max-age-days", type=int, default=None, metavar="N",
+        help="override filters.max_age_days for this run "
+             "(config default is 30; pass 0-like values via config null to disable)",
+    )
     sr.set_defaults(func=cmd_run)
 
     sa = sub.add_parser("applied", help="mark a job_id as applied")
@@ -244,6 +307,10 @@ def main(argv=None) -> int:
 
     ss = sub.add_parser("stats", help="tracker summary + CSV export")
     ss.set_defaults(func=cmd_stats)
+
+    srec = sub.add_parser("recent", help="list newest tracked jobs")
+    srec.add_argument("--limit", type=int, default=20, help="how many rows (default 20)")
+    srec.set_defaults(func=cmd_recent)
 
     args = p.parse_args(argv)
     return args.func(args)

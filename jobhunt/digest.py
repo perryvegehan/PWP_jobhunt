@@ -76,25 +76,68 @@ def _card(j: Job) -> str:
 </div>"""
 
 
-def build(jobs: list[Job], scanned: int, candidates: int, stats: dict) -> tuple[str, str]:
+def _funnel_lines(funnel: dict | None) -> list[str]:
+    if not funnel:
+        return []
+    max_age = funnel.get("max_age_days")
+    age_note = f" (max_age_days={max_age})" if max_age is not None else ""
+    return [
+        f"Scanned {funnel.get('scanned', 0)} postings",
+        f"Dropped title={funnel.get('title', 0)}, "
+        f"location={funnel.get('location', 0)}, "
+        f"stale={funnel.get('age', 0)}{age_note}",
+        f"Passed filters: {funnel.get('passed_filters', 0)}",
+        f"Already seen: {funnel.get('already_seen', 0)}",
+        f"New candidates: {funnel.get('candidates', 0)}",
+        f"In digest: {funnel.get('in_digest', 0)}",
+    ]
+
+
+def build(
+    jobs: list[Job],
+    scanned: int,
+    candidates: int,
+    stats: dict,
+    funnel: dict | None = None,
+) -> tuple[str, str]:
     today = datetime.now().strftime("%d %b %Y")
-    subject = (f"{len(jobs)} job{'s' if len(jobs) != 1 else ''} worth your time — {today}"
-               if jobs else f"No new matches today — {today}")
+    if jobs:
+        subject = f"{len(jobs)} job{'s' if len(jobs) != 1 else ''} worth your time — {today}"
+    else:
+        subject = f"No new matches today — {today} (scanned {scanned}, {candidates} new)"
 
     if jobs:
         body = "".join(_card(j) for j in jobs)
     else:
+        lines = _funnel_lines(funnel) or [
+            f"Scanned {scanned} postings, nothing cleared the bar today.",
+        ]
+        lis = "".join(
+            f'<li style="margin:0 0 6px 0;color:{TEXT};font-size:14px;line-height:1.5;">'
+            f'{html.escape(line)}</li>' for line in lines)
         body = (f'<div style="background:{CARD};border:1px solid {LINE};border-radius:12px;'
-                f'padding:24px;color:{MUTED};font-size:14px;">Scanned {scanned} postings, '
-                f'nothing cleared the bar today. Boards are quiet on weekends.</div>')
+                f'padding:24px;color:{MUTED};font-size:14px;">'
+                f'<div style="color:{TEXT};font-weight:700;margin-bottom:10px;">'
+                f'Nothing new in the digest</div>'
+                f'<ul style="margin:0;padding-left:18px;">{lis}</ul>'
+                f'<p style="margin:14px 0 0 0;color:{MUTED};font-size:13px;">'
+                f'Boards are often quiet on weekends; tighten or loosen filters in '
+                f'config.yaml if this keeps happening on weekdays.</p></div>')
+
+    funnel_bits = ""
+    if funnel and jobs:
+        funnel_bits = (
+            f"<br>funnel drops: title={funnel.get('title', 0)} · "
+            f"location={funnel.get('location', 0)} · stale={funnel.get('age', 0)}"
+        )
 
     html_doc = f"""<!doctype html><html><body style="margin:0;padding:20px;background:{BG};
 font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <div style="max-width:640px;margin:0 auto;">
   <div style="color:{TEXT};font-size:22px;font-weight:800;">Your job digest</div>
   <div style="color:{MUTED};font-size:13px;margin:6px 0 20px 0;">
-    {today} · scanned {scanned} postings · {candidates} passed filters ·
-    {len(jobs)} made the cut<br>
+    {today} · scanned {scanned} postings · {candidates} new after filters ·
+    {len(jobs)} made the cut{funnel_bits}<br>
     tracker: {stats.get('tracked', 0)} seen · {stats.get('applied', 0)} applied
   </div>
   {body}
