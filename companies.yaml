@@ -36,3 +36,14 @@ companies:
   - {ats: ashby,      slug: ramp,        name: Ramp}
   - {ats: ashby,      slug: linear,      name: Linear}
   - {ats: ashby,      slug: vanta,       name: Vanta}
+  - {ats: greenhouse,
+      slug: razorpaysoftwareprivatelimited,
+      name: Razorpay}
+
+  - {ats: greenhouse,
+      slug: groww,
+      name: Groww}
+
+  - {ats: lever,
+      slug: cred,
+      name: CRED}
