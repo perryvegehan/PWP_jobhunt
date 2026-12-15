@@ -153,8 +153,16 @@ def cmd_run(args) -> int:
 
     threshold = float(cfg.get("score_threshold", 7.0))
     top_n = int(cfg.get("max_per_digest", 5))
-    shortlist = sorted([j for j in jobs if (j.score or 0) >= threshold],
-                       key=lambda j: j.score or 0, reverse=True)[:top_n]
+    shortlist = sorted(
+        [
+            j for j in jobs
+            if j.score is not None
+            and j.score >= threshold
+            and j.eligibility != "ineligible"
+        ],
+        key=lambda j: j.score,
+        reverse=True,
+    )[:top_n]
     print(f"  {len(shortlist)} scored >= {threshold}")
 
     # ---- 4. draft
@@ -189,8 +197,29 @@ def cmd_run(args) -> int:
     else:
         print("  --send not passed, email skipped")
 
-    store.record(jobs, emailed=sent)
-    csv_path = store.export_csv(cfg.get("tracker_csv", "out/tracker.csv"))
+    # Record only jobs that received a valid screening result.
+    # Failed batches remain unseen and can be retried next run.
+    recordable_jobs = [
+        j for j in jobs
+        if j.score is not None
+    ]
+
+    # Only jobs actually included in a successfully sent digest
+    # should be marked as emailed.
+    emailed_job_ids = (
+        {j.job_id for j in shortlist}
+        if sent
+        else set()
+    )
+
+    store.record(
+        recordable_jobs,
+        emailed_job_ids=emailed_job_ids,
+    )
+
+    csv_path = store.export_csv(
+        cfg.get("tracker_csv", "out/tracker.csv")
+    )
 
     print(f"\nfunnel: {scanned} scanned -> {passed_filters} passed filters "
           f"-> {candidates} new -> {len(shortlist)} in digest")

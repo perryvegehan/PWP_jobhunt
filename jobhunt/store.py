@@ -22,21 +22,42 @@ class Store:
     def unseen(self, jobs: list[Job]) -> list[Job]:
         return [j for j in jobs if j.job_id not in self.data]
 
-    def record(self, jobs: list[Job], emailed: bool) -> None:
+    def record(
+        self,
+        jobs: list[Job],
+        emailed: bool = False,
+        emailed_job_ids: set[str] | None = None,
+    ) -> None:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
         for j in jobs:
-            self.data.setdefault(j.job_id, {
+            row = self.data.setdefault(j.job_id, {
                 "first_seen": now,
+                "emailed": False,
+                "applied": False,
+                "applied_on": None,
+            })
+
+            # Refresh screening information without losing tracking history.
+            row.update({
                 "company": j.company,
                 "title": j.title,
                 "location": j.location,
                 "url": j.url,
                 "score": j.score,
                 "reason": j.reason,
-                "emailed": emailed,
-                "applied": False,
-                "applied_on": None,
+                "eligibility": j.eligibility,
+                "opportunity_type": j.opportunity_type,
             })
+
+            was_emailed = (
+                emailed
+                if emailed_job_ids is None
+                else j.job_id in emailed_job_ids
+            )
+
+            row["emailed"] = row.get("emailed", False) or was_emailed
+
         self.save()
 
     def mark_applied(self, job_id: str) -> bool:
@@ -57,8 +78,20 @@ class Store:
     def export_csv(self, path: str | Path = "out/tracker.csv") -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        cols = ["first_seen", "company", "title", "location", "score",
-                "reason", "applied", "applied_on", "url"]
+        cols = [
+            "first_seen",
+            "company",
+            "title",
+            "location",
+            "score",
+            "eligibility",
+            "opportunity_type",
+            "reason",
+            "emailed",
+            "applied",
+            "applied_on",
+            "url",
+        ]
         with path.open("w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=["job_id"] + cols, extrasaction="ignore")
             w.writeheader()

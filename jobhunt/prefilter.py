@@ -46,8 +46,15 @@ def prefilter(jobs: list[Job], cfg: dict) -> list[Job]:
 
         if locs:
             hay = f"{j.location} {j.title}".lower()
-            is_remote = allow_remote and any(h in hay for h in REMOTE_HINTS)
-            if not is_remote and not any(l in hay for l in locs):
+            is_remote = any(h in hay for h in REMOTE_HINTS)
+
+            if is_remote and not allow_remote:
+                stats["location"] += 1
+                continue
+
+            if not is_remote and not any(
+                l != "remote" and l in hay for l in locs
+            ):
                 stats["location"] += 1
                 continue
 
