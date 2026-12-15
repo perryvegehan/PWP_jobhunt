@@ -1,50 +1,68 @@
 
 # Personal job search configuration
 
+candidate:
+  currently_enrolled: true
+  expected_graduation_date: '2028-07'
+  target_country: India
+
 filters:
-  # Job titles suitable for a currently enrolled CSE undergraduate
   include_titles:
-    # Software development
+    # Software engineering
     - '\bsoftware engineer\b'
     - '\bsoftware development engineer\b'
     - '\bsite reliability engineer\b'
+    - '\bsre\b'
     - '\bsde\b'
-    - '\bsoftware engineering intern\b'
-    - '\bsoftware engineer intern\b'
     - '\bassociate software engineer\b'
     - '\bjunior software engineer\b'
     - '\bbackend\b'
     - '\bback-end\b'
-    - '\bbackend intern\b'
+    - '\bfull.?stack\b'
     - '\bpython developer\b'
     - '\bpython engineer\b'
+    - '\bsoftware intern\b'
+    - '\bsoftware engineering intern\b'
+    - '\bsoftware engineer intern\b'
+    - '\bbackend intern\b'
     - '\bpython intern\b'
+    - '\bfrontend intern\b'
+    - '\bfront-end intern\b'
+    - '\bfull.?stack intern\b'
 
-    # AI / ML
+    # AI / ML / Data
     - '\b(ai|artificial intelligence|machine learning|ml)\b.*\b(engineer|developer|intern|researcher)\b'
     - '\b(engineer|developer|intern|researcher)\b.*\b(ai|artificial intelligence|machine learning|ml)\b'
     - '\bdata scientist intern\b'
     - '\bdata science intern\b'
+    - '\bdata analyst intern\b'
     - '\bmachine learning intern\b'
     - '\bdeep learning intern\b'
+    - '\bnlp intern\b'
+    - '\bnatural language processing intern\b'
+    - '\bcomputer vision intern\b'
+    - '\bmlops intern\b'
+    - '\bapplied scientist intern\b'
+
     # Research
     - '\bresearch intern\b'
     - '\bresearch assistant\b'
+    - '\bresearch engineer intern\b'
     - '\bundergraduate researcher\b'
 
-    # Other student opportunities
+    # Other technical opportunities
     - '\bgraduate engineer trainee\b'
     - '\bgraduate trainee\b'
     - '\btrainee engineer\b'
     - '\btechnical intern\b'
-    - '\bsoftware intern\b'
+    - '\bqa automation intern\b'
 
   exclude_titles:
     - '\b(staff|principal|distinguished|fellow|architect)\b'
     - '\b(senior|director|vp|vice president|head of|chief|cto)\b'
     - '\b(manager|management)\b'
     - '\b(sales|account executive|marketing|recruit|support|success)\b'
-    - '\b(frontend|front-end|ios|android|mobile|game|designer)\b'
+    - '\b(ios|android|mobile|game|designer)\b'
 
   locations:
     - india
@@ -68,7 +86,7 @@ filters:
   max_age_days: 30
 
 screen_batch_size: 8
-screen_jd_chars: 2500
+screen_jd_chars: 6000
 draft_jd_chars: 6000
 score_threshold: 7.0
 max_per_digest: 5

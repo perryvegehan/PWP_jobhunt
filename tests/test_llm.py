@@ -199,13 +199,49 @@ def test_one_bad_batch_warns_and_the_run_continues(capsys):
     assert "screen batch 1 failed" in capsys.readouterr().out
 
 
-def test_a_provider_error_does_not_abort_screening():
+def test_a_provider_error_retries_and_screening_continues(monkeypatch):
     jobs = make_jobs(4)
-    stub = StubProvider([LLMError("HTTP 429 rate limited"), scores_reply(jobs[2:])])
-    llm.screen(jobs, PROFILE, batch_size=2, provider=stub, model="m")
-    assert jobs[3].score == 8.0
 
+    stub = StubProvider([
+        LLMError("gemini HTTP 429 rate limited"),
+        scores_reply(jobs[:2]),
+        scores_reply(jobs[2:]),
+    ])
 
+    delays = []
+    monkeypatch.setattr(llm.time, "sleep", delays.append)
+
+    llm.screen(
+        jobs,
+        PROFILE,
+        batch_size=2,
+        provider=stub,
+        model="m",
+    )
+
+    assert len(stub.calls) == 3
+    assert delays == [2]
+    assert [j.score for j in jobs] == [8.0, 8.0, 8.0, 8.0]
+
+def test_permanent_provider_error_is_not_retried(monkeypatch):
+    jobs = make_jobs(2)
+    stub = StubProvider([
+        LLMError("gemini HTTP 401 invalid API key"),
+    ])
+
+    delays = []
+    monkeypatch.setattr(llm.time, "sleep", delays.append)
+
+    llm.screen(
+        jobs,
+        PROFILE,
+        provider=stub,
+        model="m",
+    )
+
+    assert len(stub.calls) == 1
+    assert delays == []
+    assert all(j.score is None for j in jobs)
 # ----------------------------------------------------------------- draft ---
 
 def test_draft_kit_has_every_key_the_digest_renders():

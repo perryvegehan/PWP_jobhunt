@@ -116,6 +116,24 @@ def cmd_run(args) -> int:
     jobs = store.unseen(jobs)
     print(f"  new since last run: {len(jobs)}")
     candidates = len(jobs)
+
+    # Prioritise internships/research before ordinary entry-level listings.
+    def opportunity_priority(job):
+        title = (job.title or "").lower()
+        if any(term in title for term in (
+            "intern", "internship", "research assistant",
+            "research intern", "undergraduate researcher", "co-op",
+            "apprentice", "student researcher",
+        )):
+            return 0
+        if any(term in title for term in (
+            "trainee", "graduate engineer", "graduate trainee",
+        )):
+            return 1
+        return 2
+
+    jobs.sort(key=opportunity_priority)
+
     if args.limit:
         jobs = jobs[:args.limit]
         print(f"  --limit {args.limit} applied")
@@ -137,8 +155,19 @@ def cmd_run(args) -> int:
         except LLMError as e:
             print(f"\n{e}\nNo key? Run with --scorer keyword for an offline dry run.")
             return 1
+        screening_profile = dict(profile)
+        candidate_cfg = cfg.get("candidate", {}) or {}
+        if candidate_cfg.get("expected_graduation_date"):
+            screening_profile["expected_graduation_date"] = str(
+                candidate_cfg["expected_graduation_date"]
+            )
+        if "currently_enrolled" in candidate_cfg:
+            screening_profile["currently_enrolled"] = bool(
+                candidate_cfg["currently_enrolled"]
+            )
+
         print(f"\n[3/5] screening {len(jobs)} jobs via {provider.name}/{model}")
-        llm.screen(jobs, profile,
+        llm.screen(jobs, screening_profile,
                    batch_size=int(cfg.get("screen_batch_size", 8)),
                    jd_chars=int(cfg.get("screen_jd_chars", 1400)),
                    provider=provider, model=model)
@@ -158,12 +187,12 @@ def cmd_run(args) -> int:
             j for j in jobs
             if j.score is not None
             and j.score >= threshold
-            and j.eligibility != "ineligible"
+            and j.eligibility == "eligible"
         ],
         key=lambda j: j.score,
         reverse=True,
     )[:top_n]
-    print(f"  {len(shortlist)} scored >= {threshold}")
+    print(f"  {len(shortlist)} eligible jobs scored >= {threshold}")
 
     # ---- 4. draft
     print(f"\n[4/5] drafting kits for {len(shortlist)}")
