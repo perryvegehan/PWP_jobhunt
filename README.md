@@ -1,10 +1,11 @@
-﻿# PWP JobHunt — AI-Powered Personal Job Search Assistant
+﻿
+# PWP JobHunt — AI-Powered Personal Job Search Assistant
 
 **Discover opportunities. Evaluate intelligently. Apply deliberately.**
 
-PWP JobHunt is a personal AI-powered job discovery and career intelligence assistant built with Python and Large Language Models (LLMs).
+PWP JobHunt is a personal AI-powered job discovery and career intelligence assistant built with Python, Large Language Models (LLMs), FastAPI, and React.
 
-It collects job postings from public Applicant Tracking System (ATS) APIs, filters irrelevant opportunities, evaluates suitable positions against a candidate profile, and generates tailored application drafts.
+It collects job postings from public Applicant Tracking System (ATS) APIs, filters irrelevant opportunities, evaluates suitable positions against a candidate profile, generates tailored application drafts, and provides a web dashboard for managing opportunities.
 
 The system is designed to help discover:
 
@@ -21,59 +22,95 @@ The system is designed to help discover:
 
 ## 1. Key Features
 
-- **Multi-company job discovery:** Collects public job postings from Greenhouse, Lever, and Ashby ATS boards.
-- **17 configured company boards:** Includes opportunities from technology companies and startups.
-- **Deterministic prefiltering:** Filters postings by job title, location, remote availability, and posting freshness before AI screening.
-- **AI-powered job screening:** Evaluates job descriptions against the candidate profile using supported LLM providers.
-- **Eligibility assessment:** Identifies experience requirements, qualifications, and potential eligibility gaps.
-- **Application draft generation:** Produces fit summaries, tailored resume bullets, gaps, cover notes, and questions to ask employers.
-- **Multiple profile modes:** Supports `cv`, `latest`, and `compare` modes.
-- **Duplicate prevention:** Maintains a record of previously processed opportunities.
-- **HTML opportunity digest:** Generates a readable summary of screened opportunities.
-- **CSV job tracker:** Exports opportunity information for further tracking.
-- **Optional email delivery:** Sends the generated digest only when explicitly enabled.
-- **GitHub Actions automation:** Supports scheduled and manual workflow execution.
-- **Mock testing:** Provides an offline development mode using bundled sample postings.
+### Job Discovery and AI Screening
+
+- Multi-company job discovery using Greenhouse, Lever, and Ashby ATS APIs.
+- 17 configured company boards.
+- Deterministic prefiltering by job title, location, remote availability, and posting freshness.
+- AI-powered job screening against a structured candidate profile.
+- Eligibility assessment and opportunity scoring.
+- Application draft generation with fit summaries, tailored resume bullets, gaps, cover notes, and questions for employers.
+- Duplicate prevention using persistent tracking data.
+
+### Personal Career Management
+
+- Multiple profile modes: `cv`, `latest`, and `compare`.
+- JSON-based opportunity tracking.
+- CSV export for application tracking.
+- HTML opportunity digest.
+- Human-reviewed application status management.
+
+### Web Dashboard
+
+- React-based dashboard connected to the Python application through FastAPI.
+- Overview of tracked opportunities, eligible jobs, high-match jobs, and applications.
+- Search and filter opportunities.
+- View job details, AI scores, eligibility, and screening explanations.
+- Update application statuses.
+- Review and edit saved AI-generated application drafts.
+- Save draft changes to persistent tracking storage.
+- Preview the HTML email digest.
+- Check SMTP connection and authentication without sending an email.
+- Explicit confirmation before actual email delivery.
+
+### Automation and Testing
+
+- GitHub Actions scheduled and manual workflow execution.
+- Dry-run email safeguards.
+- Offline mock execution.
+- Automated Python test suite.
+
+---
 
 ## 2. Project Workflow
 
 ```text
-             Public ATS Job Boards
+              Public ATS Job Boards
                        |
                        v
-                Job Fetching
+                 Job Fetching
                        |
                        v
-             Deterministic Filtering
-          (Title, Location, Freshness)
+              Deterministic Filtering
+           (Title, Location, Freshness)
                        |
                        v
-               Duplicate Detection
+                Duplicate Detection
                        |
                        v
-                AI Job Screening
+                 AI Job Screening
                        |
                        v
-              Eligibility Assessment
+               Eligibility Assessment
                        |
                        v
-             Score and Rank Opportunities
+              Score and Rank Opportunities
                        |
                        v
-             Application Draft Generation
+              Application Draft Generation
                        |
                        v
-                 HTML Digest
+                  HTML Digest
                        |
                        v
-              CSV Tracking / Email
+              Persistent Job Tracking
                        |
-                       v
-                 Human Review
-                       |
-                       v
-              Manual Application
+             +---------+---------+
+             |                   |
+             v                   v
+         FastAPI API         Email Digest
+             |
+             v
+        React Dashboard
+             |
+             v
+       Human Review and Editing
+             |
+             v
+       Manual Job Application
 ```
+
+---
 
 ## 3. Technology Stack
 
@@ -87,9 +124,16 @@ The system is designed to help discover:
 | Job tracking | JSON and CSV |
 | Digest generation | HTML |
 | Email delivery | SMTP |
+| Backend API | FastAPI |
+| API server | Uvicorn |
+| Frontend | React |
+| Frontend tooling | Vite and JavaScript |
+| Styling | CSS |
 | Testing | pytest |
 | Version control | Git and GitHub |
 | Automation | GitHub Actions |
+
+---
 
 ## 4. Repository Structure
 
@@ -107,10 +151,24 @@ PWP_jobhunt/
 │   ├── mock.py
 │   └── cli.py
 │
+├── dashboard_api/
+│   ├── __init__.py
+│   └── server.py
+│
+├── dashboard/
+│   ├── public/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── App.css
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   └── vite.config.js
+│
 ├── tests/
-│
 ├── profiles/
-│
 ├── out/
 │
 ├── .github/
@@ -127,7 +185,9 @@ PWP_jobhunt/
 └── README.md
 ```
 
-**Important:** Personal profile files, API credentials, and generated tracking data are excluded from version control.
+**Important:** Personal profile files, API credentials, generated tracking data, installed dependencies, and production build output are excluded from version control.
+
+---
 
 ## 5. Installation and Setup
 
@@ -135,6 +195,7 @@ PWP_jobhunt/
 
 - Python 3.11 or later
 - Git
+- Node.js and npm
 - A supported LLM provider API key for AI-powered screening
 - SMTP credentials if email delivery is required
 
@@ -145,7 +206,7 @@ git clone https://github.com/arnab-bol/PWP_jobhunt.git
 cd PWP_jobhunt
 ```
 
-### Step 2: Create a virtual environment
+### Step 2: Create a Python virtual environment
 
 Windows PowerShell:
 
@@ -161,11 +222,31 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-### Step 3: Install dependencies
+### Step 3: Install Python dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
+
+Install the dashboard API dependencies if they are not already included:
+
+```bash
+pip install fastapi uvicorn
+```
+
+### Step 4: Configure environment variables
+
+Create your local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configure your LLM provider credentials and optional SMTP settings in `.env`.
+
+Never commit `.env` or expose API credentials.
+
+---
 
 ## 6. Quick Start: Offline Testing
 
@@ -187,19 +268,13 @@ The generated digest is saved to:
 out/digest.html
 ```
 
-**Note:** The keyword scorer is a development/testing tool. Use an LLM provider for actual job evaluation.
+The keyword scorer is a development/testing tool. Use an LLM provider for actual job evaluation.
+
+---
 
 ## 7. Configuration
 
 ### 7.1 Environment Variables and API Credentials
-
-Create your local environment file:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Open `.env` and configure your provider credentials.
 
 Example Gemini configuration:
 
@@ -211,9 +286,7 @@ SCREEN_MODEL=gemini-3.8-flash
 DRAFT_MODEL=gemini-3.8-flash
 ```
 
-The model identifiers are the configuration used by this project. Model availability may change, so use identifiers supported by your API account.
-
-For email delivery, configure the SMTP variables in `.env` as well:
+For email delivery, configure SMTP variables:
 
 ```env
 SMTP_HOST=smtp-relay.brevo.com
@@ -224,7 +297,7 @@ MAIL_FROM=your_email@example.com
 MAIL_TO=your_email@example.com
 ```
 
-Never commit `.env` or expose API credentials.
+The model identifiers are configuration examples. Use model identifiers supported by your API account.
 
 ### 7.2 Job Sources
 
@@ -241,20 +314,6 @@ The repository currently contains 17 company ATS boards.
 | Greenhouse | Stripe, Databricks, Cloudflare, Figma, Dropbox, Coinbase, Reddit, Razorpay, Groww, Enterpret |
 | Ashby | Voleon, OpenAI, Ramp, Linear, Vanta |
 | Lever | CRED, Drivetrain |
-
-Each company entry contains its ATS provider, company name, and board slug.
-
-Example:
-
-```yaml
-- ats: greenhouse
-  slug: stripe
-  company: Stripe
-
-- ats: ashby
-  slug: ramp
-  company: Ramp
-```
 
 Company job boards and ATS providers can change. Verify board availability before relying on a source.
 
@@ -280,6 +339,8 @@ The configuration controls:
 
 The deterministic prefilter runs before AI screening to reduce irrelevant postings and unnecessary model usage.
 
+---
+
 ## 8. Candidate Profile Management
 
 PWP JobHunt evaluates opportunities against a structured candidate profile.
@@ -302,13 +363,11 @@ The generated profile is saved as:
 profile.json
 ```
 
-Review the generated profile and correct any inaccurate or missing information before using it.
+Review the generated profile and correct inaccurate or missing information before using it.
 
 Personal profile files are excluded from Git.
 
 ### Profile Modes
-
-The project supports three profile modes:
 
 | Mode | Description |
 |---|---|
@@ -318,57 +377,45 @@ The project supports three profile modes:
 
 Examples:
 
-Use the CV profile:
-
 ```bash
 python -m jobhunt run --profile-mode cv
-```
-
-Use the alternate profile:
-
-```bash
 python -m jobhunt run --profile-mode latest
-```
-
-Compare both profiles:
-
-```bash
 python -m jobhunt run --profile-mode compare
 ```
 
-Compare mode requires an LLM provider. It is designed to compare profile-based screening results and does not send emails or generate application drafts.
+Compare mode requires an LLM provider. It compares profile-based screening results and does not send emails or generate application drafts.
+
+---
 
 ## 9. Running the Job Search Pipeline
 
-### Standard AI-powered run
+Standard AI-powered run:
 
 ```bash
 python -m jobhunt run
 ```
 
-### Limit the number of jobs sent for AI screening
+Limit the number of jobs sent for AI screening:
 
 ```bash
 python -m jobhunt run --limit 10
 ```
 
-The limit acts as a cost-control mechanism.
-
-### Skip application draft generation
+Skip application draft generation:
 
 ```bash
 python -m jobhunt run --no-draft
 ```
 
-### Run with mock postings
+Run with mock postings:
 
 ```bash
 python -m jobhunt run --mock --scorer keyword
 ```
 
-### Available CLI Options
+View available CLI options:
 
-```text
+```bash
 python -m jobhunt run --help
 ```
 
@@ -381,9 +428,121 @@ python -m jobhunt run --help
 | `--send` | Enables actual email delivery. |
 | `--limit` | Limits the number of jobs sent to the LLM. |
 
-**Email safety:** The application does not send email unless the `--send` option is explicitly supplied.
+**Email safety:** The CLI does not send email unless the `--send` option is explicitly supplied.
 
-## 10. Supported LLM Providers
+---
+
+## 10. React Dashboard and FastAPI Backend
+
+The project includes a React dashboard connected to the existing Python job-tracking pipeline through a FastAPI backend.
+
+### Dashboard Features
+
+**Overview**
+
+- Total tracked opportunities
+- Eligible opportunities
+- High-match opportunities
+- Application statistics
+
+**Opportunities**
+
+- Browse tracked job opportunities.
+- Search by job title, company, or other available fields.
+- Filter opportunities.
+- View AI scores, eligibility, and screening explanations.
+- Update application status.
+
+**Draft Review**
+
+- Browse saved application drafts.
+- Open an opportunity and review its draft.
+- Edit draft content.
+- Save draft changes to persistent storage.
+
+**Email Centre**
+
+- View email configuration status.
+- Preview the generated HTML digest.
+- Test SMTP connectivity and authentication.
+- Send the digest only after explicit confirmation.
+
+### Starting the Backend
+
+Open a terminal at the project root and activate the virtual environment.
+
+Run:
+
+```powershell
+python -m uvicorn dashboard_api.server:app --host 127.0.0.1 --port 8000 --reload
+```
+
+The backend API runs at:
+
+```text
+http://127.0.0.1:8000
+```
+
+Health check:
+
+```text
+http://127.0.0.1:8000/api/health
+```
+
+### Starting the React Dashboard
+
+Open a second terminal:
+
+```powershell
+cd dashboard
+npm install
+npm run dev
+```
+
+Open:
+
+```text
+http://127.0.0.1:5173
+```
+
+The Vite development server proxies API requests to the local FastAPI backend.
+
+### Building the Dashboard for Production
+
+From the `dashboard` directory:
+
+```bash
+npm run build
+```
+
+The production build is generated in:
+
+```text
+dashboard/dist/
+```
+
+Generated build files and installed Node.js dependencies are excluded from Git.
+
+### Main API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | Backend health check |
+| GET | `/api/dashboard` | Dashboard statistics |
+| GET | `/api/jobs` | Retrieve and filter opportunities |
+| PATCH | `/api/jobs/{job_id}/status` | Update application status |
+| GET | `/api/drafts` | Retrieve saved drafts |
+| PATCH | `/api/jobs/{job_id}/draft` | Update a saved draft |
+| GET | `/api/email/status` | Check email configuration |
+| GET | `/api/email/preview` | Preview HTML digest |
+| POST | `/api/email/test` | Test SMTP authentication |
+| POST | `/api/email/send` | Send digest after confirmation |
+
+The dashboard uses the existing job tracker rather than creating an independent job database.
+
+---
+
+## 11. Supported LLM Providers
 
 The application uses a provider abstraction to support interchangeable LLM backends.
 
@@ -411,13 +570,11 @@ DRAFT_MODEL=gemini-3.8-flash
 
 Stage-specific provider settings override the global provider setting.
 
-Actual model availability depends on the provider and API account.
+---
 
-## 11. Job Tracking
+## 12. Job Tracking
 
 The application maintains a record of previously processed opportunities to prevent duplicate processing.
-
-Useful commands:
 
 View tracking statistics:
 
@@ -431,7 +588,7 @@ Mark an opportunity as applied:
 python -m jobhunt applied "greenhouse:stripe:JOB_ID"
 ```
 
-The project maintains tracking data in:
+Tracking data is maintained in:
 
 ```text
 seen.json
@@ -440,9 +597,13 @@ out/tracker.csv
 
 The CSV tracker can be opened in Excel or other spreadsheet applications.
 
+The dashboard can also update application statuses and saved drafts through the backend API.
+
 Tracking data is personal and should not be committed to Git.
 
-## 12. HTML Opportunity Digest
+---
+
+## 13. HTML Opportunity Digest and Email
 
 The generated HTML digest is saved at:
 
@@ -452,7 +613,7 @@ out/digest.html
 
 It provides a readable summary of screened opportunities and generated application drafts.
 
-The digest is intended to help review:
+It can include:
 
 - Relevant job opportunities
 - Screening scores and eligibility assessments
@@ -461,9 +622,23 @@ The digest is intended to help review:
 - Tailored resume bullet suggestions
 - Cover notes and questions to ask employers
 
+The digest can be previewed through the dashboard's Email Centre.
+
+### SMTP Test
+
+The dashboard provides an SMTP connection test to verify connectivity and authentication.
+
+This test does not send an email.
+
+### Actual Email Delivery
+
+Email delivery requires explicit confirmation through the dashboard or the CLI `--send` option.
+
 AI-generated content is a starting point. Always verify its accuracy and edit it before using it in an actual application.
 
-## 13. GitHub Actions Automation
+---
+
+## 14. GitHub Actions Automation
 
 The repository includes an automated workflow:
 
@@ -477,7 +652,7 @@ It uses GitHub Actions secrets and variables for configuration and maintains ded
 
 ### Email Safety
 
-The workflow is configured with safeguards:
+The workflow includes safeguards:
 
 - Scheduled runs do not send emails.
 - Manual runs default to `dry_run=true`.
@@ -486,23 +661,42 @@ The workflow is configured with safeguards:
 
 The generated digest is available as a GitHub Actions artifact.
 
-Before using the workflow, configure the required repository secrets and variables, including the candidate profile and LLM credentials. Configure SMTP credentials if email delivery is intended.
+Before using the workflow, configure the required repository secrets and variables.
 
-**Never disable the dry-run safeguard unless you explicitly intend to send the digest by email.**
+Never disable the dry-run safeguard unless you explicitly intend to send the digest by email.
 
-## 14. Testing
+---
 
-Run the complete test suite:
+## 15. Testing
+
+Run the complete Python test suite:
 
 ```bash
 python -m pytest -q
 ```
 
-### Current Test Status
+Check Python syntax:
+
+```bash
+python -m py_compile jobhunt/store.py jobhunt/mailer.py dashboard_api/server.py
+```
+
+Build the React dashboard:
+
+```powershell
+cd dashboard
+npm run build
+```
+
+### Verified Development Checks
+
+The Python test suite has passed:
 
 ```text
 77 passed
 ```
+
+The Python syntax compilation and React production build have also passed during development.
 
 The test suite covers:
 
@@ -515,14 +709,14 @@ The test suite covers:
 - HTML digest generation
 - Tracking behavior
 
-The automated test suite is designed to run locally without requiring live job-board requests or paid API calls.
+---
 
-## 15. Safety, Design Principles and Limitations
+## 16. Safety, Design Principles and Limitations
 
 PWP JobHunt follows a human-in-the-loop approach.
 
 - The system does not automatically submit job applications.
-- Email delivery requires an explicit sending option or an explicitly enabled workflow run.
+- Email delivery requires explicit confirmation.
 - AI screening results are recommendations, not guarantees of eligibility.
 - Generated cover notes and resume bullets require human review.
 - The keyword scorer is intended only for development and testing.
@@ -530,20 +724,24 @@ PWP JobHunt follows a human-in-the-loop approach.
 - Some eligibility requirements may not be captured by automated screening.
 - API availability, model limits, and job-board endpoints may change.
 - LinkedIn and Naukri scraping are not part of the current implementation.
+- SMTP testing verifies authentication but does not send a test email.
+- The dashboard is currently intended for local personal use, not public multi-user deployment.
 
-## 16. Future Enhancements
+---
+
+## 17. Future Enhancements
 
 Potential future development includes:
 
-- React-based job-search dashboard
-- Interactive opportunity management
-- Improved job-source coverage
-- Enhanced application tracking
-- Advanced screening and recommendation workflows
+- More job-source integrations.
+- Improved screening and recommendation workflows.
+- Enhanced analytics and reporting.
+- Additional dashboard capabilities.
+- Improved deployment and hosting options.
 
-These are planned enhancements and are not part of the currently implemented Python pipeline.
+---
 
-## 17. Author
+## 18. Author
 
 **Arnab Bol**
 

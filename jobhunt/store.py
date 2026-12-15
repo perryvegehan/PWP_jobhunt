@@ -1,4 +1,5 @@
-"""seen.json doubles as the dedupe index AND the application tracker."""
+
+"""seen.json doubles as the dedupe index and application tracker."""
 from __future__ import annotations
 
 import csv
@@ -15,7 +16,9 @@ class Store:
         self.data: dict[str, dict] = {}
         if self.path.exists():
             try:
-                self.data = json.loads(self.path.read_text())
+                self.data = json.loads(
+                    self.path.read_text(encoding="utf-8")
+                )
             except json.JSONDecodeError:
                 print(f"  ! {self.path} corrupt, starting fresh")
 
@@ -36,9 +39,10 @@ class Store:
                 "emailed": False,
                 "applied": False,
                 "applied_on": None,
+                "application_status": "Not Applied",
+                "draft": {},
             })
 
-            # Refresh screening information without losing tracking history.
             row.update({
                 "company": j.company,
                 "title": j.title,
@@ -50,12 +54,21 @@ class Store:
                 "opportunity_type": j.opportunity_type,
             })
 
+            # Save a generated draft without erasing an existing draft
+            # when a later run does not generate one.
+            if j.draft:
+                row["draft"] = j.draft
+
+            row.setdefault(
+                "application_status",
+                "Applied" if row.get("applied") else "Not Applied"
+            )
+
             was_emailed = (
                 emailed
                 if emailed_job_ids is None
                 else j.job_id in emailed_job_ids
             )
-
             row["emailed"] = row.get("emailed", False) or was_emailed
 
         self.save()
@@ -63,42 +76,62 @@ class Store:
     def mark_applied(self, job_id: str) -> bool:
         if job_id not in self.data:
             return False
-        self.data[job_id]["applied"] = True
-        self.data[job_id]["applied_on"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+        row = self.data[job_id]
+        row["applied"] = True
+        row["application_status"] = "Applied"
+        row["applied_on"] = datetime.now(
+            timezone.utc
+        ).isoformat(timespec="seconds")
         self.save()
         return True
 
     def stats(self) -> dict:
         return {
             "tracked": len(self.data),
-            "emailed": sum(1 for v in self.data.values() if v.get("emailed")),
-            "applied": sum(1 for v in self.data.values() if v.get("applied")),
+            "emailed": sum(
+                1 for v in self.data.values() if v.get("emailed")
+            ),
+            "applied": sum(
+                1 for v in self.data.values() if v.get("applied")
+            ),
         }
 
     def export_csv(self, path: str | Path = "out/tracker.csv") -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+
         cols = [
-            "first_seen",
-            "company",
-            "title",
-            "location",
-            "score",
-            "eligibility",
-            "opportunity_type",
-            "reason",
-            "emailed",
-            "applied",
-            "applied_on",
-            "url",
+            "first_seen", "company", "title", "location", "score",
+            "eligibility", "opportunity_type", "reason", "emailed",
+            "applied", "applied_on", "application_status", "url", "draft",
         ]
+
         with path.open("w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=["job_id"] + cols, extrasaction="ignore")
-            w.writeheader()
-            for jid, row in sorted(self.data.items(),
-                                   key=lambda kv: kv[1].get("first_seen", ""), reverse=True):
-                w.writerow({"job_id": jid, **row})
+            writer = csv.DictWriter(
+                fh,
+                fieldnames=["job_id"] + cols,
+                extrasaction="ignore",
+            )
+            writer.writeheader()
+
+            for jid, row in sorted(
+                self.data.items(),
+                key=lambda item: item[1].get("first_seen", ""),
+                reverse=True,
+            ):
+                output = dict(row)
+                if isinstance(output.get("draft"), dict):
+                    output["draft"] = json.dumps(
+                        output["draft"], ensure_ascii=False
+                    )
+                writer.writerow({"job_id": jid, **output})
+
         return path
 
     def save(self) -> None:
-        self.path.write_text(json.dumps(self.data, indent=2, ensure_ascii=False))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(
+            json.dumps(self.data, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )

@@ -1,0 +1,268 @@
+from pathlib import Path
+import os
+import yaml
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from jobhunt.cli import _load_env
+from jobhunt.store import Store
+from jobhunt import mailer
+from fastapi.responses import HTMLResponse
+
+ROOT = Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+_load_env()
+
+with open(ROOT / "config.yaml", encoding="utf-8") as f:
+    CONFIG = yaml.safe_load(f) or {}
+
+SEEN_FILE = CONFIG.get("seen_file", "seen.json")
+DIGEST_FILE = CONFIG.get("digest_file", "out/digest.html")
+
+app = FastAPI(title="PWP JobHunt API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def get_store():
+    return Store(SEEN_FILE)
+
+
+class StatusUpdate(BaseModel):
+    status: str
+
+
+class EmailRequest(BaseModel):
+    confirm: bool = False
+
+class DraftUpdate(BaseModel):
+    draft: dict
+
+
+
+@app.get("/api/drafts")
+def list_drafts():
+    store = get_store()
+    results = []
+
+    for job_id, row in store.data.items():
+        draft = row.get("draft") or {}
+        if draft:
+            results.append({
+                "job_id": job_id,
+                "company": row.get("company"),
+                "title": row.get("title"),
+                "score": row.get("score"),
+                "draft": draft,
+            })
+
+    return {"total": len(results), "drafts": results}
+
+
+@app.patch("/api/jobs/{job_id}/draft")
+def update_draft(job_id: str, payload: DraftUpdate):
+    store = get_store()
+
+    if job_id not in store.data:
+        raise HTTPException(404, "Job not found")
+
+    store.data[job_id]["draft"] = payload.draft
+    store.save()
+    store.export_csv(CONFIG.get("tracker_csv", "out/tracker.csv"))
+
+    return {"success": True, "job_id": job_id}
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "application": "PWP JobHunt"}
+
+
+@app.get("/api/dashboard")
+def dashboard():
+    store = get_store()
+    jobs = list(store.data.values())
+
+    return {
+        "stats": {
+            **store.stats(),
+            "eligible": sum(
+                1 for j in jobs if j.get("eligibility") == "eligible"
+            ),
+            "review": sum(
+                1 for j in jobs if j.get("eligibility") == "unclear"
+            ),
+            "high_match": sum(
+                1 for j in jobs
+                if isinstance(j.get("score"), (int, float))
+                and j["score"] >= 7
+            ),
+        },
+        "recent_jobs": sorted(
+            [
+                {"job_id": job_id, **row}
+                for job_id, row in store.data.items()
+            ],
+            key=lambda j: j.get("first_seen", ""),
+            reverse=True,
+        )[:8],
+    }
+
+
+@app.get("/api/jobs")
+def jobs(
+    search: str = "",
+    status: str = "",
+    eligibility: str = "",
+    min_score: float = Query(0, ge=0, le=10),
+):
+    store = get_store()
+    results = []
+
+    for job_id, row in store.data.items():
+        item = {"job_id": job_id, **row}
+
+        if search and search.lower() not in " ".join([
+            str(item.get("company", "")),
+            str(item.get("title", "")),
+            str(item.get("location", "")),
+        ]).lower():
+            continue
+
+        current_status = item.get(
+            "application_status",
+            "Applied" if item.get("applied") else "Not Applied"
+        )
+
+        if status and current_status != status:
+            continue
+
+        if eligibility and item.get("eligibility") != eligibility:
+            continue
+
+        score = item.get("score")
+        if not isinstance(score, (int, float)) or score < min_score:
+            continue
+
+        item["application_status"] = current_status
+        results.append(item)
+
+    results.sort(
+        key=lambda j: j.get("first_seen", ""),
+        reverse=True
+    )
+
+    return {"total": len(results), "jobs": results}
+
+
+@app.patch("/api/jobs/{job_id}/status")
+def update_status(job_id: str, payload: StatusUpdate):
+    allowed = {
+        "Not Applied",
+        "Interested",
+        "Applied",
+        "Interview",
+        "Rejected",
+        "Offer",
+    }
+
+    if payload.status not in allowed:
+        raise HTTPException(400, "Invalid application status")
+
+    store = get_store()
+
+    if job_id not in store.data:
+        raise HTTPException(404, "Job not found")
+
+    row = store.data[job_id]
+    row["application_status"] = payload.status
+    row["applied"] = payload.status in {
+        "Applied", "Interview", "Rejected", "Offer"
+    }
+
+    if row["applied"] and not row.get("applied_on"):
+        from datetime import datetime, timezone
+        row["applied_on"] = datetime.now(timezone.utc).isoformat(
+            timespec="seconds"
+        )
+
+    if payload.status == "Not Applied":
+        row["applied_on"] = None
+
+    store.save()
+    store.export_csv(CONFIG.get("tracker_csv", "out/tracker.csv"))
+
+    return {
+        "success": True,
+        "job_id": job_id,
+        "status": payload.status,
+    }
+
+
+@app.get("/api/email/status")
+def email_status():
+    required = ["SMTP_USER", "SMTP_PASS"]
+    missing = [key for key in required if not os.getenv(key)]
+
+    return {
+        "configured": not missing,
+        "missing": missing,
+        "host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
+        "port": os.getenv("SMTP_PORT", "587"),
+        "recipient_configured": bool(os.getenv("MAIL_TO")),
+    }
+
+
+@app.get("/api/email/preview", response_class=HTMLResponse)
+def email_preview():
+    path = ROOT / DIGEST_FILE
+
+    if not path.exists():
+        raise HTTPException(404, "No digest found. Run the job pipeline first.")
+
+    return HTMLResponse(
+        content=path.read_text(encoding="utf-8")
+    )
+
+@app.post("/api/email/test")
+def email_test(payload: EmailRequest):
+    if not payload.confirm:
+        raise HTTPException(400, "Confirmation required.")
+
+    try:
+        return mailer.test_connection()
+    except Exception as exc:
+        raise HTTPException(
+            500,
+            f"SMTP test failed: {type(exc).__name__}: {exc}"
+        )
+
+
+@app.post("/api/email/send")
+def send_digest(payload: EmailRequest):
+    if not payload.confirm:
+        raise HTTPException(
+            400,
+            "Explicit confirmation is required to send the digest."
+        )
+
+    path = ROOT / DIGEST_FILE
+
+    if not path.exists():
+        raise HTTPException(404, "No digest found.")
+
+    try:
+        html = path.read_text(encoding="utf-8")
+        mailer.send("PWP JobHunt - Opportunity Digest", html)
+        return {"success": True, "message": "Digest email sent."}
+    except Exception as exc:
+        raise HTTPException(
+            500,
+            f"Email delivery failed: {type(exc).__name__}: {exc}"
+        )

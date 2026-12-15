@@ -1,23 +1,39 @@
-# secrets
-.env
 
-# your actual resume and the profile derived from it
+# =========================================================
+# SECRETS AND ENVIRONMENT FILES
+# =========================================================
+
+.env
+.env.*
+!.env.example
+
+dashboard/.env
+dashboard/.env.*
+
+# =========================================================
+# PERSONAL PROFILE AND RESUME DATA
+# =========================================================
+
 resume.*
 my_resume.pdf
 profile.json
 !profile.example.json
-# generated output
+profiles/
+
+# =========================================================
+# GENERATED OUTPUT AND TRACKING DATA
+# =========================================================
+
 out/
 *.html
 !jobhunt/templates/*.html
-
-# Your dedupe index and application tracker. Personal, and it must never ship
-# with the repo: a cloned seen.json marks every job as already-seen, so a new
-# user's first run finds nothing. GitHub Actions persists it via actions/cache
-# instead of committing it.
 seen.json
+project_source_snapshot.txt
 
-# python
+# =========================================================
+# PYTHON
+# =========================================================
+
 __pycache__/
 *.py[cod]
 .venv/
@@ -26,12 +42,27 @@ env/
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# editors / os
+# =========================================================
+# NODE / REACT / VITE
+# =========================================================
+
+node_modules/
+dashboard/node_modules/
+dashboard/dist/
+dashboard/dist-ssr/
+
+# =========================================================
+# EDITORS AND OPERATING SYSTEM
+# =========================================================
+
 .vscode/
 .idea/
+.claude/
 .DS_Store
 Thumbs.db
-profiles/
-# local AI editor settings
-.claude/
+*.local
+*.log
