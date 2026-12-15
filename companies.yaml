@@ -47,3 +47,5 @@ companies:
   - {ats: lever,
       slug: cred,
       name: CRED}
+  - {ats: lever, slug: drivetrain, name: Drivetrain}
+  - {ats: greenhouse, slug: enterpret, name: Enterpret}

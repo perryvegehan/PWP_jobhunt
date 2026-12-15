@@ -59,6 +59,7 @@ filters:
     # Additional fresher and graduate roles
     - '\bsoftware developer\b'
     - '\bassociate engineer\b'
+    - '\b(quality assurance engineering|qae)\b.*\bintern\b'
     - '\bassociate developer\b'
     - '\bgraduate software engineer\b'
     - '\bnew grad\b'
@@ -73,6 +74,36 @@ filters:
     - '\bengineering trainee\b'
     - '\bdeveloper intern\b'
     - '\btechnology intern\b'
+
+    # Additional AI / GenAI / LLM internships
+    - '\b(ai intern|artificial intelligence intern)\b'
+    - '\b(gen.?ai|generative ai) intern\b'
+    - '\b(llm intern|large language model intern)\b'
+    - '\b(rag intern|prompt engineering intern)\b'
+    - '\b(ai research intern|ml research intern)\b'
+    - '\b(applied ai intern|ai developer intern)\b'
+
+    # Data and analytics internships
+    - '\b(data engineer intern|data engineering intern)\b'
+    - '\b(analytics intern|business intelligence intern)\b'
+    - '\b(big data intern|data science trainee)\b'
+
+    # Software and infrastructure internships
+    - '\b(web developer intern|web development intern)\b'
+    - '\b(cloud engineer intern|cloud computing intern)\b'
+    - '\b(devops intern|site reliability intern)\b'
+    - '\b(cybersecurity intern|security engineer intern)\b'
+    - '\b(test engineer intern|software testing intern)\b'
+    - '\b(qa intern|quality assurance intern)\b'
+
+    # Student and graduate opportunities
+    - '\b(student researcher|undergraduate research assistant)\b'
+    - '\bresearch trainee\b'
+    - '\bengineering intern\b'
+    - '\btechnical graduate trainee\b'
+    - '\bgraduate developer\b'
+    - '\bentry.?level developer\b'
+
 
   exclude_titles:
     - '\b(staff|principal|distinguished|fellow|architect)\b'
