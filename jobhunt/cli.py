@@ -342,22 +342,6 @@ def cmd_run(args) -> int:
         except LLMError as e:
             print(f"  ! drafting unavailable: {e}")
 
-    # ---- 5. digest
-    print("\n[5/5] digest")
-    subject, doc = digest_mod.build(shortlist, scanned, candidates, store.stats())
-    path = digest_mod.write(doc, cfg.get("digest_file", "out/digest.html"))
-    print(f"  wrote {path}")
-
-    sent = False
-    if args.send:
-        try:
-            mailer.send(subject, doc)
-            sent = True
-        except Exception as e:  # bad app password, blocked port, offline
-            print(f"  ! email failed ({type(e).__name__}: {e}) — digest still on disk")
-    else:
-        print("  --send not passed, email skipped")
-
     # Record only jobs that received a valid screening result.
     # Failed batches remain unseen and can be retried next run.
     recordable_jobs = [
@@ -365,29 +349,46 @@ def cmd_run(args) -> int:
         if j.score is not None
     ]
 
-    # Only jobs actually included in a successfully sent digest
-    # should be marked as emailed.
-    emailed_job_ids = (
-        {j.job_id for j in shortlist}
-        if sent
-        else set()
-    )
+    store.record(recordable_jobs)
 
-    store.record(
-        recordable_jobs,
-        emailed_job_ids=emailed_job_ids,
+    # ---- 5. digest
+    print("\n[5/5] digest")
+    subject, doc = digest_mod.build(
+        shortlist, scanned, candidates, store.stats()
     )
+    path = digest_mod.write(
+        doc, cfg.get("digest_file", "out/digest.html")
+    )
+    print(f"  wrote {path}")
+
+    sent = False
+    if args.send:
+        try:
+            mailer.send(subject, doc)
+            sent = True
+        except Exception as e:
+            print(f"  ! email failed ({type(e).__name__}: {e}) — digest still on disk")
+    else:
+        print("  --send not passed, email skipped")
+
+    # Mark only shortlisted jobs as emailed after successful delivery.
+    if sent:
+        store.record(
+            shortlist,
+            emailed_job_ids={j.job_id for j in shortlist},
+        )
 
     csv_path = store.export_csv(
         cfg.get("tracker_csv", "out/tracker.csv")
     )
 
-    print(f"\nfunnel: {scanned} scanned -> {passed_filters} passed filters "
-          f"-> {candidates} new -> {len(shortlist)} in digest")
+    print(
+        f"\nfunnel: {scanned} scanned -> {passed_filters} passed filters "
+        f"-> {candidates} new -> {len(shortlist)} in digest"
+    )
     print(f"subject: {subject}")
     print(f"tracker: {store.stats()}  ({csv_path})")
     return 0
-
 
 # ------------------------------------------------------------------- misc --
 def cmd_applied(args) -> int:
