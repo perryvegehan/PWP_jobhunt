@@ -11,7 +11,7 @@ on:
       dry_run:
         description: "Skip the email, just build the digest artifact"
         type: boolean
-        default: false
+        default: true
 
 # Two runs sharing one dedupe store would race. Queue them instead.
 concurrency:
@@ -81,7 +81,7 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
             python -m jobhunt run
           else
             python -m jobhunt run --send
