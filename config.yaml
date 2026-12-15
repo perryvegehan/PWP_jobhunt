@@ -59,7 +59,7 @@ filters:
 
   exclude_titles:
     - '\b(staff|principal|distinguished|fellow|architect)\b'
-    - '\b(senior|director|vp|vice president|head of|chief|cto)\b'
+    - '\b(sr\.?|senior|director|vp|vice president|head of|chief|cto)\b'
     - '\b(manager|management)\b'
     - '\b(sales|account executive|marketing|recruit|support|success)\b'
     - '\b(ios|android|mobile|game|designer)\b'
