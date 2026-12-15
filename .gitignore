@@ -33,3 +33,5 @@ env/
 .DS_Store
 Thumbs.db
 profiles/
+# local AI editor settings
+.claude/
