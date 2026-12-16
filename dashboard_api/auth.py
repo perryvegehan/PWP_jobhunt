@@ -4,17 +4,15 @@ Set JOBHUNT_ADMIN_EMAIL, JOBHUNT_ADMIN_PASSWORD_HASH and SESSION_SECRET
 in the runtime environment. Never commit their values.
 """
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import os
-import secrets
 import time
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 
 class LoginPayload(BaseModel):
