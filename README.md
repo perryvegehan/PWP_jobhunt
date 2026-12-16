@@ -467,6 +467,30 @@ The project includes a React dashboard connected to the existing Python job-trac
 - Test SMTP connectivity and authentication.
 - Send the digest only after explicit confirmation.
 
+### Local dashboard access and optional owner login
+
+For local-only use, leave `JOBHUNT_ADMIN_EMAIL`,
+`JOBHUNT_ADMIN_PASSWORD_HASH`, and `SESSION_SECRET` unset in your
+environment. The dashboard opens directly without a login. Keep the API bound
+to `127.0.0.1` as shown below; this local mode is not intended for network or
+public exposure.
+
+To enable the single-owner login for a future protected deployment, configure
+all three variables in the runtime environment:
+
+- `JOBHUNT_ADMIN_EMAIL`: the owner's email address.
+- `JOBHUNT_ADMIN_PASSWORD_HASH`: generate locally with
+  `python -m dashboard_api.create_password_hash` and paste the printed hash
+  into the environment variable (never into a committed file).
+- `SESSION_SECRET`: a random secret of at least 32 characters.
+- `COOKIE_SECURE=true` when served over HTTPS.
+- `DASHBOARD_ORIGIN`: the exact browser origin.
+
+Do not set only some of the authentication variables. The backend rejects
+partial configuration rather than silently falling back to an unprotected
+mode. Authentication protects the dashboard API only when enabled; deployment
+and HTTPS configuration are intentionally outside this local setup guide.
+
 ### Starting the Backend
 
 Open a terminal at the project root and activate the virtual environment.
