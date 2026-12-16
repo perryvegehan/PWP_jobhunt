@@ -11,6 +11,7 @@ from jobhunt.cli import _load_env
 from jobhunt.store import Store
 from jobhunt import mailer
 from fastapi.responses import HTMLResponse
+from dashboard_api.auth import install_auth
 
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -23,10 +24,11 @@ SEEN_FILE = CONFIG.get("seen_file", "seen.json")
 DIGEST_FILE = CONFIG.get("digest_file", "out/digest.html")
 
 app = FastAPI(title="PWP JobHunt API", version="1.0.0")
+install_auth(app)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[os.getenv("DASHBOARD_ORIGIN", "http://localhost:5173")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
