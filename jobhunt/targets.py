@@ -116,27 +116,34 @@ def get_target_sources(target: dict) -> list[dict]:
                 continue
             if isinstance(url, str) and url.strip().startswith(("https://", "http://")):
                 sources.append({"type": source_type, "url": url.strip()})
-    if sources:
-        # Deduplicate URLs while retaining their first declared source type.
-        unique, seen = [], set()
-        for source in sources:
-            key = source["url"].rstrip("/").lower()
-            if key not in seen:
-                seen.add(key)
-                unique.append(source)
-        return unique
-
+    # Keep every configured source. New-style sources and legacy URL fields
+    # can coexist during migration; deduplication below prevents double checks.
     for key in URL_KEYS:
         value = target.get(key)
         if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
-            return [{"type": "careers", "url": value.strip()}]
+            sources.append({
+                "type": key.removesuffix("_url") if key.endswith("_url") else "careers",
+                "url": value.strip(),
+            })
+
     legacy_urls = target.get("urls")
     if isinstance(legacy_urls, dict):
         for key in URL_KEYS:
             value = legacy_urls.get(key)
             if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
-                return [{"type": key.removesuffix("_url"), "url": value.strip()}]
-    return []
+                sources.append({
+                    "type": key.removesuffix("_url") if key.endswith("_url") else "careers",
+                    "url": value.strip(),
+                })
+
+    # Deduplicate URLs while retaining their first declared source type.
+    unique, seen = [], set()
+    for source in sources:
+        key = source["url"].rstrip("/").lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(source)
+    return unique
 
 
 def get_target_url(target: dict) -> str:
@@ -185,10 +192,15 @@ def classify_opportunity(source_type: str, title: str) -> str:
     text = f"{source_type} {title}".lower()
     if "apprent" in text:
         return "APPRENTICESHIP"
-    if "intern" in text or "training" in text:
+    if any(term in text for term in ("intern", "summer training", "winter training")):
         return "INTERNSHIP"
-    if "student" in text or "project" in text or "endeavour" in text:
+    if any(term in text for term in (
+        "student", "project trainee", "project student", "endeavour",
+        "undergraduate", "summer project", "winter project",
+    )):
         return "STUDENT_PROGRAMME"
+    if "training" in text:
+        return "INTERNSHIP"
     return "GENERAL"
 
 
