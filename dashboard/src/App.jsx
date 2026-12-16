@@ -31,7 +31,7 @@ async function request(url, options = {}) {
   return data;
 }
 
-function App() {
+function DashboardApp({ onSignOut }) {
   const [page, setPage] = useState("overview");
   const [dashboard, setDashboard] = useState(null);
   const [jobs, setJobs] = useState([]);
@@ -353,9 +353,10 @@ function App() {
             </h1>
           </div>
 
-          <button className="refresh" onClick={refreshAll}>
-            ↻ Refresh data
-          </button>
+          <div className="top-actions">
+            <button className="refresh" onClick={refreshAll}>↻ Refresh data</button>
+            <button className="secondary" onClick={onSignOut}>Sign out</button>
+          </div>
         </header>
 
         {message && (
@@ -935,4 +936,67 @@ function JobTable({ jobs, onSelect, onStatus }) {
   );
 }
 
+
+function App() {
+  const [auth, setAuth] = useState("checking");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then(response => setAuth(response.ok ? "signed-in" : "signed-out"))
+      .catch(() => setAuth("signed-out"));
+  }, []);
+
+  async function signIn(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Sign in failed.");
+      setAuth("signed-in");
+      setPassword("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (auth === "checking") {
+    return <div className="login-screen"><div className="login-card">Checking secure session…</div></div>;
+  }
+  if (auth === "signed-out") {
+    return (
+      <div className="login-screen">
+        <form className="login-card" onSubmit={signIn}>
+          <div className="brand-icon">J</div>
+          <div className="eyebrow">PRIVATE WORKSPACE</div>
+          <h1>Welcome back</h1>
+          <p>Sign in to your personal JobHunt dashboard.</p>
+          <label htmlFor="owner-email">Owner email</label>
+          <input id="owner-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
+          <label htmlFor="owner-password">Password</label>
+          <input id="owner-password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
+          {error && <div className="login-error">{error}</div>}
+          <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in securely"}</button>
+        </form>
+      </div>
+    );
+  }
+  return <DashboardApp onSignOut={async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuth("signed-out");
+  }} />;
+}
+
 export default App;
+
