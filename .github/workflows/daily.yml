@@ -9,7 +9,7 @@ on:
       dry_run:
         description: "Generate digest without sending email"
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: jobhunt-daily
