@@ -1,0 +1,40 @@
+name: official internship source monitor
+
+on:
+  schedule:
+    - cron: "45 0 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: internship-source-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Monitor configured official pages
+        run: python -m jobhunt.targets --targets targets.yaml --out out/target_leads.csv --delay 0.5
+
+      - name: Upload official-source monitoring report
+        uses: actions/upload-artifact@v4
+        with:
+          name: internship-source-leads-${{ github.run_number }}
+          path: out/target_leads.csv
+          retention-days: 30
+          if-no-files-found: error
