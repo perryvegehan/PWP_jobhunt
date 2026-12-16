@@ -31,3 +31,69 @@ def test_sources_are_deduplicated_by_url():
         {"type": "internship", "url": "https://example.org/careers"},
         {"type": "apprenticeship", "url": "https://example.org/apprentices"},
     ]
+
+
+
+def test_inspect_source_marks_student_links_for_review(monkeypatch):
+    from jobhunt import targets
+
+    monkeypatch.setattr(
+        targets,
+        "fetch_page",
+        lambda url: (
+            '<a href="/internships">Student Internship</a>',
+            "https://example.org/opportunities",
+        ),
+    )
+    monkeypatch.setattr(targets.time, "sleep", lambda _: None)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "internship", "url": "https://example.org"},
+        delay=0,
+    )
+    assert len(rows) == 1
+    assert rows[0]["status"] == "REVIEW_REQUIRED"
+    assert rows[0]["application_status"] == "REVIEW_REQUIRED"
+    assert rows[0]["deadline"] == ""
+    assert rows[0]["eligibility"] == ""
+
+
+def test_inspect_source_keeps_http_errors_as_check_failed(monkeypatch):
+    import requests
+    from jobhunt import targets
+
+    def fail(url):
+        raise requests.HTTPError("403 Forbidden")
+
+    monkeypatch.setattr(targets, "fetch_page", fail)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "careers", "url": "https://example.org"},
+        delay=0,
+    )
+    assert len(rows) == 1
+    assert rows[0]["status"] == "CHECK_FAILED"
+    assert "403 Forbidden" in rows[0]["note"]
+
+
+def test_inspect_source_ignores_media_links(monkeypatch):
+    from jobhunt import targets
+
+    monkeypatch.setattr(
+        targets,
+        "fetch_page",
+        lambda url: (
+            '<a href="/scheme.mp4">Prime Minister Internship Scheme</a>'
+            '<a href="/internships">Student Internship</a>',
+            "https://example.org",
+        ),
+    )
+    monkeypatch.setattr(targets.time, "sleep", lambda _: None)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "student_scheme", "url": "https://example.org"},
+        delay=0,
+    )
+    assert [row["lead_url"] for row in rows if row["lead_url"]] == [
+        "https://example.org/internships"
+    ]
