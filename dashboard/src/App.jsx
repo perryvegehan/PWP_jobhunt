@@ -355,7 +355,7 @@ function DashboardApp({ onSignOut }) {
 
           <div className="top-actions">
             <button className="refresh" onClick={refreshAll}>↻ Refresh data</button>
-            <button className="secondary" onClick={onSignOut}>Sign out</button>
+            {onSignOut && <button className="secondary" onClick={onSignOut}>Sign out</button>}
           </div>
         </header>
 
@@ -946,7 +946,11 @@ function App() {
 
   useEffect(() => {
     fetch("/api/auth/me")
-      .then(response => setAuth(response.ok ? "signed-in" : "signed-out"))
+      .then(async response => {
+        if (!response.ok) return setAuth("signed-out");
+        const data = await response.json();
+        setAuth(data.auth_enabled === false ? "local-mode" : "signed-in");
+      })
       .catch(() => setAuth("signed-out"));
   }, []);
 
@@ -992,10 +996,10 @@ function App() {
       </div>
     );
   }
-  return <DashboardApp onSignOut={async () => {
+  return <DashboardApp onSignOut={auth === "signed-in" ? async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuth("signed-out");
-  }} />;
+  } : undefined} />;
 }
 
 export default App;
