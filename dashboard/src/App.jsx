@@ -36,6 +36,8 @@ function App() {
   const [dashboard, setDashboard] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [drafts, setDrafts] = useState([]);
+  const [studentReport, setStudentReport] = useState(null);
+  const [studentSearch, setStudentSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const [draftText, setDraftText] = useState("");
 
@@ -82,6 +84,17 @@ function App() {
     }
   }
 
+  async function loadStudentReport() {
+    try {
+      const params = new URLSearchParams();
+      if (studentSearch) params.set("search", studentSearch);
+      const data = await request(`/student-opportunities?${params}`);
+      setStudentReport(data);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
   async function loadDrafts() {
     try {
       const data = await request("/drafts");
@@ -105,6 +118,7 @@ function App() {
       loadDashboard(),
       loadJobs(),
       loadDrafts(),
+      loadStudentReport(),
       loadEmailStatus(),
     ]);
     setMessage("Dashboard refreshed.");
@@ -114,6 +128,7 @@ function App() {
     loadDashboard();
     loadJobs();
     loadDrafts();
+    loadStudentReport();
     loadEmailStatus();
   }, []);
 
@@ -121,6 +136,11 @@ function App() {
     const timer = setTimeout(loadJobs, 300);
     return () => clearTimeout(timer);
   }, [search, status, eligibility, minScore]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadStudentReport, 250);
+    return () => clearTimeout(timer);
+  }, [studentSearch]);
 
   function openJob(job) {
     setSelected(job);
@@ -283,6 +303,13 @@ function App() {
         </NavButton>
 
         <NavButton
+          active={page === "student-sources"}
+          onClick={() => { setPage("student-sources"); loadStudentReport(); }}
+        >
+          ◉ Student sources
+        </NavButton>
+
+        <NavButton
           active={page === "drafts"}
           onClick={() => {
             setPage("drafts");
@@ -320,6 +347,8 @@ function App() {
                 ? "Opportunities"
                 : page === "drafts"
                 ? "Draft review"
+                : page === "student-sources"
+                ? "Student sources"
                 : "Email centre"}
             </h1>
           </div>
@@ -477,6 +506,85 @@ function App() {
               onSelect={openJob}
               onStatus={changeStatus}
             />
+          </>
+        )}
+
+        {page === "student-sources" && (
+          <>
+            <SectionHeading
+              title="Official student opportunities"
+              description="Internship, apprenticeship and student-programme links discovered from configured official organisation pages."
+              action="Refresh report"
+              onAction={loadStudentReport}
+            />
+
+            <div className="warning">
+              These are discovered links, not confirmed open vacancies.
+              Check the official notice for application dates, CSE eligibility,
+              location, documents and current status before applying.
+            </div>
+
+            <div className="filters" style={{ marginTop: 16 }}>
+              <input
+                placeholder="Search organisation, opportunity or location..."
+                value={studentSearch}
+                onChange={e => setStudentSearch(e.target.value)}
+              />
+            </div>
+
+            {studentReport?.available === false ? (
+              <div className="empty">{studentReport.message}</div>
+            ) : (
+              <>
+                <div className="stats-grid">
+                  {Object.entries(studentReport?.summary || {}).map(([key, value]) => (
+                    <Stat key={key} title={key.replaceAll("_", " ")} value={value} icon="•" />
+                  ))}
+                </div>
+                <div className="section-heading">
+                  <span className="count-pill">
+                    {studentReport?.total ?? 0} deduplicated student links
+                  </span>
+                  <span className="muted">
+                    Last check: {studentReport?.checked_at || "Not available"}
+                  </span>
+                </div>
+                {!studentReport?.opportunities?.length ? (
+                  <div className="empty">No student-related links in this report.</div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ORGANISATION / LINK</th>
+                          <th>TYPE</th>
+                          <th>LOCATION</th>
+                          <th>MONITOR STATUS</th>
+                          <th>OFFICIAL SOURCE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {studentReport.opportunities.map((item, index) => (
+                          <tr key={item.organisation + item.lead_url + index}>
+                            <td>
+                              <strong>{item.organisation}</strong>
+                              <small>{item.lead_title}</small>
+                            </td>
+                            <td>{item.opportunity_type}</td>
+                            <td>{item.location || "—"}</td>
+                            <td>{item.application_status}</td>
+                            <td>
+                              <a href={item.lead_url} target="_blank" rel="noreferrer">Open link ↗</a>
+                              <small>{item.status}</small>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
           </>
         )}
 
