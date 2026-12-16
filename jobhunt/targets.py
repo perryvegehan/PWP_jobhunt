@@ -35,8 +35,11 @@ NOISE_KEYWORDS = re.compile(
     r"\b(shortlisted|provisionally\s+selected|selected\s+list|selection\s+list|"
     r"interview|cut[\s-]?off|merit\s+list|results?|admit\s+card|"
     r"document\s+verification|exam\s+date|answer\s+key|"
+    r"corrigenda?|radio\s+scripts?|selected\s+for\s+.*"
+    r"(?:training|internship|apprenticeship)|latest\s+on\s+.*scheme|"
     r"recruitment\s+methodology|career\s+progression|research\s+publications?|"
-    r"student\s+reports?)\b", re.IGNORECASE,
+    r"student\s+reports?|corrigenda?|radio\s+scripts?|selected\s+for\s+.*"
+    r"(?:training|internship|apprenticeship)|latest\s+on\s+.*scheme)\b", re.IGNORECASE,
 )
 URL_KEYS = ("careers_url", "career_url", "internship_url", "opportunities_url",
             "opportunity_url", "website", "url", "official_url", "apply_url")
@@ -245,6 +248,10 @@ def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]
             parsed = urlparse(full_url)
             if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                 continue
+            # Media files and archived notices are references, not actionable leads.
+            path_lower = parsed.path.lower()
+            if path_lower.endswith((".mp4", ".mp3", ".wav")):
+                continue
             lead_type = classify_link(title)
             if lead_type is None:
                 continue
@@ -313,9 +320,19 @@ def main(argv=None) -> int:
 
     print(f"Checking {len(targets)} organisations...")
     rows = []
+    seen_leads = set()
     for index, target in enumerate(targets, start=1):
         print(f"[{index}/{len(targets)}] {target.get('name') or target.get('company') or 'Unnamed'}")
-        rows.extend(inspect_target(target, delay=args.delay))
+        target_rows = inspect_target(target, delay=args.delay)
+        for row in target_rows:
+            # Deduplicate the same official lead surfaced from overlapping source pages.
+            lead_url = (row.get("lead_url") or "").rstrip("/").lower()
+            dedupe_key = (row.get("organisation", "").strip().lower(), lead_url)
+            if lead_url and row.get("lead_type") == "STUDENT_OPPORTUNITY":
+                if dedupe_key in seen_leads:
+                    continue
+                seen_leads.add(dedupe_key)
+            rows.append(row)
     output = write_csv(rows, args.out)
 
     status_counts, type_counts = {}, {}
