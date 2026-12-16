@@ -1,15 +1,16 @@
-
 name: daily job digest
 
 on:
   schedule:
+    # 06:00 India Standard Time, Monday-Friday (UTC has no DST).
     - cron: "30 0 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Generate digest without sending email"
+        description: "Generate the digest without sending email"
         type: boolean
-        default: false
+        default: true
+        required: true
 
 concurrency:
   group: jobhunt-daily
@@ -22,11 +23,10 @@ jobs:
   digest:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
       - uses: actions/checkout@v4
 
-      - name: Restore the dedupe store
+      - name: Restore deduplication store
         uses: actions/cache@v4
         with:
           path: seen.json
@@ -42,20 +42,37 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Write profile.json
+      - name: Validate required secrets
         env:
           PROFILE_JSON: ${{ secrets.PROFILE_JSON }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
         run: |
-          if [ -z "$PROFILE_JSON" ]; then
-            echo "::error::PROFILE_JSON secret is empty"
-            exit 1
-          fi
-          printf '%s' "$PROFILE_JSON" > profile.json
-          python -c "import json;json.load(open('profile.json'));print('profile.json parsed OK')"
+          python - <<'PY'
+          import json
+          import os
+          required = ["PROFILE_JSON", "SMTP_USER", "SMTP_PASS", "MAIL_TO"]
+          missing = [key for key in required if not os.getenv(key, "").strip()]
+          if missing:
+              raise SystemExit("Missing GitHub Actions secrets: " + ", ".join(missing))
+          json.loads(os.environ["PROFILE_JSON"])
+          port = int(os.getenv("SMTP_PORT") or "587")
+          if not 1 <= port <= 65535:
+              raise SystemExit("SMTP_PORT must be between 1 and 65535")
+          print("Profile JSON and required mail settings validated.")
+          PY
 
-      - name: Run the pipeline
+      - name: Write private candidate profile
         env:
-          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+          PROFILE_JSON: ${{ secrets.PROFILE_JSON }}
+        run: printf '%s' "$PROFILE_JSON" > profile.json
+
+      - name: Run pipeline
+        env:
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
           SCREEN_PROVIDER: ${{ vars.SCREEN_PROVIDER }}
           DRAFT_PROVIDER: ${{ vars.DRAFT_PROVIDER }}
           SCREEN_MODEL: ${{ vars.SCREEN_MODEL }}
@@ -67,6 +84,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
@@ -77,20 +95,22 @@ jobs:
             python -m jobhunt run --send
           fi
 
-      - name: Upload digest
+      - name: Upload digest and tracker
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: digest-${{ github.run_number }}
-          path: out/
+          name: jobhunt-digest-${{ github.run_number }}
+          path: |
+            out/digest.html
+            out/tracker.csv
           retention-days: 14
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
-      - name: Report the dedupe store
+      - name: Report tracker summary
         if: always()
         run: |
           if [ -f seen.json ]; then
-            python -c "import json;print(f'tracking {len(json.load(open(\"seen.json\")))} postings')"
+            python -c "import json; print('Tracked postings:', len(json.load(open('seen.json'))))"
           else
-            echo "No seen.json found"
+            echo "No tracker file was created."
           fi

@@ -1,8 +1,7 @@
+"""Monitor configured official organisation pages and export student leads.
 
-"""Monitor configured organisation career pages and export filtered leads.
-
-This is a lightweight official-page link monitor, not a guaranteed vacancy
-crawler. It visits only URLs explicitly configured in targets.yaml.
+This is a link monitor, not a vacancy crawler. It never infers that an
+application is open from a link title. All detected leads require review.
 """
 from __future__ import annotations
 
@@ -17,91 +16,42 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse, urldefrag
-from urllib.request import (
-    HTTPRedirectHandler,
-    Request,
-    build_opener,
-    HTTPSHandler,
-)
+import requests
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
-
-# Strong signals of student opportunities.
 STUDENT_KEYWORDS = re.compile(
     r"\b(internships?|summer\s+training|winter\s+training|"
     r"student\s+(?:opportunit\w*|internships?|projects?|training)|"
-    r"apprenticeships?|apprentice\s+training|"
-    r"engagement\s+of\s+apprentices?|"
-    r"students?\s+endeavour|"
-    r"project\s+trainees?|student\s+trainees?|"
-    r"graduate\s+apprentices?)\b",
-    re.IGNORECASE,
+    r"apprenticeships?|apprentice\s+training|engagement\s+of\s+apprentices?|"
+    r"students?\s+endeavour|project\s+trainees?|student\s+trainees?|"
+    r"graduate\s+apprentices?)\b", re.IGNORECASE,
 )
-
-# General careers/recruitment information. These are useful for monitoring,
-# but are not necessarily student opportunities.
 GENERAL_KEYWORDS = re.compile(
-    r"\b(careers?|jobs?|vacanc(?:y|ies)|recruitment|"
-    r"openings?|opportunit(?:y|ies)|"
-    r"engagement\s+of\s+apprentices|"
-    r"research\s+opportunit\w*|"
-    r"students?\s+endeavour)\b",
-    re.IGNORECASE,
+    r"\b(careers?|jobs?|vacanc(?:y|ies)|recruitment|openings?|"
+    r"opportunit(?:y|ies)|research\s+opportunit\w*)\b", re.IGNORECASE,
 )
-
-# These titles are usually old recruitment results or unrelated notices.
 NOISE_KEYWORDS = re.compile(
-    r"\b(shortlisted|provisionally\s+selected|selected\s+list|"
-    r"selection\s+list|interview|cut[\s-]?off|"
-    r"merit\s+list|result|results|"
-    r"admit\s+card|document\s+verification|"
-    r"dv\s+gd|pre[\s-]?employment\s+medical|"
-    r"exam\s+date|answer\s+key|"
-    r"revised\s+application\s+count|"
-    r"recruitment\s+methodology|"
-    r"career\s+progression|"
-    r"research\s+publications?|"
-    r"student\s+reports?|"
-    r"international\s+business|"
-    r"director\s+\(?projects?\)?)\b",
-    re.IGNORECASE,
+    r"\b(shortlisted|provisionally\s+selected|selected\s+list|selection\s+list|"
+    r"interview|cut[\s-]?off|merit\s+list|results?|admit\s+card|"
+    r"document\s+verification|exam\s+date|answer\s+key|"
+    r"corrigendum|corrigenda?|radio\s+scripts?|selected\s+for\s+.*"
+    r"(?:training|internship|apprenticeship)|latest\s+on\s+.*scheme|"
+    r"recruitment\s+methodology|career\s+progression|research\s+publications?|"
+    r"student\s+reports?)\b", re.IGNORECASE,
 )
-
-URL_KEYS = (
-    "careers_url",
-    "career_url",
-    "internship_url",
-    "opportunities_url",
-    "opportunity_url",
-    "website",
-    "url",
-    "official_url",
-    "apply_url",
-)
-
-USER_AGENT = (
-    "Mozilla/5.0 (compatible; PWP-JobHunt-StudentMonitor/2.0)"
-)
-
+URL_KEYS = ("careers_url", "career_url", "internship_url", "opportunities_url",
+            "opportunity_url", "website", "url", "official_url", "apply_url")
+USER_AGENT = "Mozilla/5.0 (compatible; PWP-JobHunt-StudentMonitor/3.0)"
 OUTPUT_COLUMNS = [
-    "organisation",
-    "category",
-    "location",
-    "source_url",
-    "lead_title",
-    "lead_url",
-    "lead_type",
-    "status",
-    "checked_at",
-    "note",
+    "organisation", "category", "location", "source_type", "source_url",
+    "lead_title", "lead_url", "lead_type", "opportunity_type",
+    "application_status", "deadline", "eligibility", "verification_source",
+    "last_verified", "status", "checked_at", "note",
 ]
 
 
 class PageParser(HTMLParser):
-    """Extract anchor links and their visible text."""
-
     def __init__(self):
         super().__init__()
         self.links = []
@@ -110,17 +60,10 @@ class PageParser(HTMLParser):
         self._inside_anchor = False
 
     def handle_starttag(self, tag, attrs):
-        tag = tag.lower()
-
-        if tag == "a":
+        if tag.lower() == "a":
             self._href = dict(attrs).get("href")
             self._text = []
             self._inside_anchor = True
-
-        elif tag in {"script", "style"}:
-            # Ignore script/style content.
-            if self._inside_anchor:
-                self._text.append(" ")
 
     def handle_data(self, data):
         if self._inside_anchor:
@@ -129,400 +72,271 @@ class PageParser(HTMLParser):
     def handle_endtag(self, tag):
         if tag.lower() == "a" and self._inside_anchor:
             label = " ".join(" ".join(self._text).split())
-
             if self._href:
                 self.links.append((self._href, label))
-
-            self._href = None
-            self._text = []
-            self._inside_anchor = False
+            self._href, self._text, self._inside_anchor = None, [], False
 
 
-class SafeRedirectHandler(HTTPRedirectHandler):
-    """Allow normal HTTP redirects, including 307 and 308."""
-
-    def redirect_request(
-        self, req, fp, code, msg, headers, newurl
-    ):
-        if code in (301, 302, 303, 307, 308):
-            return super().redirect_request(
-                req, fp, code, msg, headers, newurl
-            )
-        return None
 
 
 def load_targets(path: str) -> list[dict]:
     file = Path(path)
-
     if not file.exists():
         raise FileNotFoundError(f"Targets file not found: {file}")
-
     data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
     targets = data.get("targets", [])
-
     if not isinstance(targets, list):
-        raise ValueError(
-            "targets.yaml must contain a list under 'targets'"
-        )
-
+        raise ValueError("targets.yaml must contain a list under 'targets'")
     return [item for item in targets if isinstance(item, dict)]
 
 
-def get_target_url(target: dict) -> str:
+def get_target_sources(target: dict) -> list[dict]:
+    """Return normalized sources; supports new sources[] and legacy URL keys."""
+    raw = target.get("sources")
+    sources = []
+    if isinstance(raw, list):
+        for index, item in enumerate(raw, start=1):
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url") or item.get("careers_url")
+            if isinstance(url, str) and url.strip().startswith(("https://", "http://")):
+                sources.append({
+                    "type": str(item.get("type") or item.get("name") or f"source_{index}"),
+                    "url": url.strip(),
+                })
+    elif isinstance(raw, dict):
+        for name, value in raw.items():
+            if isinstance(value, str):
+                url = value
+                source_type = str(name)
+            elif isinstance(value, dict):
+                url = value.get("url")
+                source_type = str(value.get("type") or name)
+            else:
+                continue
+            if isinstance(url, str) and url.strip().startswith(("https://", "http://")):
+                sources.append({"type": source_type, "url": url.strip()})
+    if sources:
+        # Deduplicate URLs while retaining their first declared source type.
+        unique, seen = [], set()
+        for source in sources:
+            key = source["url"].rstrip("/").lower()
+            if key not in seen:
+                seen.add(key)
+                unique.append(source)
+        return unique
+
     for key in URL_KEYS:
         value = target.get(key)
-
-        if (
-            isinstance(value, str)
-            and value.strip().startswith(("https://", "http://"))
-        ):
-            return value.strip()
-
-    urls = target.get("urls")
-
-    if isinstance(urls, dict):
+        if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
+            return [{"type": "careers", "url": value.strip()}]
+    legacy_urls = target.get("urls")
+    if isinstance(legacy_urls, dict):
         for key in URL_KEYS:
-            value = urls.get(key)
-
-            if (
-                isinstance(value, str)
-                and value.strip().startswith(("https://", "http://"))
-            ):
-                return value.strip()
-
-    return ""
+            value = legacy_urls.get(key)
+            if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
+                return [{"type": key.removesuffix("_url"), "url": value.strip()}]
+    return []
 
 
-def make_opener(use_certifi: bool = False):
-    """Build an opener with certificate verification enabled."""
-
-    context = ssl.create_default_context()
-
-    if use_certifi:
-        try:
-            import certifi
-        except ImportError as exc:
-            raise RuntimeError(
-                "certifi is not installed. Run: pip install certifi"
-            ) from exc
-
-        context = ssl.create_default_context(
-            cafile=certifi.where()
-        )
-
-    return build_opener(
-        SafeRedirectHandler(),
-        HTTPSHandler(context=context),
-    )
+def get_target_url(target: dict) -> str:
+    """Backward-compatible first-source accessor."""
+    sources = get_target_sources(target)
+    return sources[0]["url"] if sources else ""
 
 
 def fetch_page(url: str, timeout: int = 20) -> tuple[str, str]:
-    """Fetch HTML, retrying certificate errors with certifi if available."""
+    """Fetch HTML with redirect handling and the Requests CA bundle.
 
-    request = Request(
+    A 403 or timeout remains a CHECK_FAILED result; it is never treated as
+    evidence that the source has no vacancies.
+    """
+    response = requests.get(
         url,
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,*/*",
         },
+        timeout=timeout,
+        allow_redirects=True,
     )
-
-    try:
-        opener = make_opener()
-        response = opener.open(request, timeout=timeout)
-
-    except URLError as exc:
-        reason = getattr(exc, "reason", None)
-
-        if isinstance(reason, ssl.SSLCertVerificationError):
-            try:
-                opener = make_opener(use_certifi=True)
-                response = opener.open(request, timeout=timeout)
-            except ImportError:
-                raise
-            except Exception as retry_exc:
-                raise RuntimeError(
-                    "SSL verification failed, including with certifi: "
-                    f"{retry_exc}"
-                ) from retry_exc
-        else:
-            raise
-
-    with response:
-        content_type = response.headers.get("Content-Type", "")
-
-        if "text/html" not in content_type.lower():
-            raise ValueError(
-                "Not an HTML page "
-                f"({content_type or 'unknown content type'}). "
-                "PDF and other documents need a separate checker."
-            )
-
-        charset = response.headers.get_content_charset() or "utf-8"
-        html = response.read(3_000_000).decode(
-            charset, errors="replace"
+    response.raise_for_status()
+    content_type = response.headers.get("Content-Type", "")
+    if "text/html" not in content_type.lower():
+        raise ValueError(
+            f"Not an HTML page ({content_type or 'unknown content type'}); "
+            "PDF notices are linked for manual review, not parsed."
         )
-
-        return html, response.geturl()
+    return response.text[:3_000_000], response.url
 
 
 def classify_link(title: str) -> str | None:
-    """Return STUDENT_OPPORTUNITY, GENERAL_INFO, or None."""
-
-    clean_title = " ".join(title.split())
-
-    if not clean_title:
+    clean = " ".join(title.split())
+    if not clean or NOISE_KEYWORDS.search(clean):
         return None
-
-    if NOISE_KEYWORDS.search(clean_title):
-        return None
-
-    if STUDENT_KEYWORDS.search(clean_title):
+    if STUDENT_KEYWORDS.search(clean):
         return "STUDENT_OPPORTUNITY"
-
-    if GENERAL_KEYWORDS.search(clean_title):
+    if GENERAL_KEYWORDS.search(clean):
         return "GENERAL_INFO"
-
     return None
 
 
-def make_row(
-    target: dict,
-    source_url: str,
-    title: str,
-    lead_url: str,
-    lead_type: str,
-    status: str,
-    checked_at: str,
-    note: str,
-) -> dict:
+def classify_opportunity(source_type: str, title: str) -> str:
+    text = f"{source_type} {title}".lower()
+    if "apprent" in text:
+        return "APPRENTICESHIP"
+    if "intern" in text or "training" in text:
+        return "INTERNSHIP"
+    if "student" in text or "project" in text or "endeavour" in text:
+        return "STUDENT_PROGRAMME"
+    return "GENERAL"
+
+
+def make_row(target: dict, source_url: str, title: str, lead_url: str,
+             lead_type: str, status: str, checked_at: str, note: str,
+             source_type: str = "") -> dict:
+    opportunity_type = classify_opportunity(source_type, title) if lead_type == "STUDENT_OPPORTUNITY" else "GENERAL"
     return {
-        "organisation": str(
-            target.get("name") or target.get("company") or "Unnamed"
-        ),
-        "category": str(
-            target.get("category") or target.get("type") or "Unspecified"
-        ),
+        "organisation": str(target.get("name") or target.get("company") or "Unnamed"),
+        "category": str(target.get("category") or target.get("type") or "Unspecified"),
         "location": str(target.get("location") or ""),
+        "source_type": source_type,
         "source_url": source_url,
         "lead_title": title,
         "lead_url": lead_url,
         "lead_type": lead_type,
+        "opportunity_type": opportunity_type,
+        # Never infer open/closed from a page title or link presence.
+        "application_status": "REVIEW_REQUIRED" if lead_type == "STUDENT_OPPORTUNITY" else "NOT_APPLICABLE",
+        "deadline": "",
+        "eligibility": "",
+        "verification_source": lead_url or source_url,
+        "last_verified": "",
         "status": status,
         "checked_at": checked_at,
         "note": note,
     }
 
 
-def inspect_target(
-    target: dict,
-    delay: float = 0.5,
-) -> list[dict]:
-    name = str(
-        target.get("name") or target.get("company") or "Unnamed target"
-    )
-    url = get_target_url(target)
-    checked_at = datetime.now(timezone.utc).isoformat(
-        timespec="seconds"
-    )
-
-    if not url:
-        return [
-            make_row(
-                target, "", "Official URL missing", "", "",
-                "ADD_OFFICIAL_URL", checked_at,
-                "Add an official careers, internship or opportunities URL.",
-            )
-        ]
-
+def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]:
+    url, source_type = source["url"], source["type"]
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
         html, final_url = fetch_page(url)
         parser = PageParser()
         parser.feed(html)
-
-        leads = []
-        seen_urls = set()
-
+        leads, seen_urls = [], set()
         for href, label in parser.links:
             title = " ".join(label.split())
             full_url = urldefrag(urljoin(final_url, href))[0]
             parsed = urlparse(full_url)
-
-            if parsed.scheme not in {"http", "https"}:
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                 continue
-
-            if not parsed.netloc:
+            # Media files and archived notices are references, not actionable leads.
+            path_lower = parsed.path.lower()
+            if path_lower.endswith((".mp4", ".mp3", ".wav")):
                 continue
-
             lead_type = classify_link(title)
-
-            # Ignore unrelated links and recruitment noise.
             if lead_type is None:
                 continue
-
-            normalised_url = full_url.rstrip("/").lower()
-
-            if normalised_url in seen_urls:
+            key = full_url.rstrip("/").lower()
+            if key in seen_urls:
                 continue
-
-            seen_urls.add(normalised_url)
-
+            seen_urls.add(key)
             if lead_type == "STUDENT_OPPORTUNITY":
-                note = (
-                    "Student-related link detected. Open the notice and "
-                    "verify current dates, CSE eligibility and documents."
-                )
+                note = ("Student-related link detected. Application dates, current status, "
+                        "CSE eligibility and documents have NOT been verified.")
             else:
-                note = (
-                    "General careers/information link. Not confirmed as "
-                    "a student vacancy or currently open application."
-                )
-
-            leads.append(
-                make_row(
-                    target=target,
-                    source_url=final_url,
-                    title=title[:250],
-                    lead_url=full_url,
-                    lead_type=lead_type,
-                    status="REVIEW_LINK",
-                    checked_at=checked_at,
-                    note=note,
-                )
-            )
-
+                note = "General careers/information link; not confirmed as a student vacancy."
+            leads.append(make_row(target, final_url, title[:250], full_url, lead_type,
+                                  "REVIEW_REQUIRED" if lead_type == "STUDENT_OPPORTUNITY" else "INFO_ONLY",
+                                  checked_at, note, source_type))
         time.sleep(delay)
-
         if not leads:
-            leads.append(
-                make_row(
-                    target,
-                    final_url,
-                    "No relevant links found",
-                    "",
-                    "",
-                    "NO_MATCHING_LINK",
-                    checked_at,
-                    "Page was reachable, but no student or careers links "
-                    "matched the filters. Check manually if needed.",
-                )
-            )
-
+            return [make_row(target, final_url, "No relevant links found", "", "",
+                             "NO_MATCHING_LINK", checked_at,
+                             "Page reachable; no links matched the configured filters.", source_type)]
         return leads
+    except (requests.RequestException, TimeoutError, OSError, ValueError) as exc:
+        return [make_row(target, url, "Page check failed", "", "", "CHECK_FAILED",
+                         checked_at, f"{type(exc).__name__}: {exc}", source_type)]
 
-    except (HTTPError, URLError, TimeoutError, OSError,
-            ValueError, RuntimeError, ssl.SSLError) as exc:
-        return [
-            make_row(
-                target=target,
-                source_url=url,
-                title="Page check failed",
-                lead_url="",
-                lead_type="",
-                status="CHECK_FAILED",
-                checked_at=checked_at,
-                note=f"{type(exc).__name__}: {exc}",
-            )
-        ]
+
+def inspect_target(target: dict, delay: float = 0.5) -> list[dict]:
+    sources = get_target_sources(target)
+    if not sources:
+        checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return [make_row(target, "", "Official URL missing", "", "", "ADD_OFFICIAL_URL",
+                         checked_at, "Add a verified official careers, internship or opportunities URL.")]
+    rows = []
+    for source in sources:
+        rows.extend(inspect_source(target, source, delay=delay))
+    return rows
 
 
 def write_csv(rows: list[dict], output: str) -> Path:
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
-
-    with path.open(
-        "w", newline="", encoding="utf-8-sig"
-    ) as file:
-        writer = csv.DictWriter(
-            file,
-            fieldnames=OUTPUT_COLUMNS,
-            extrasaction="ignore",
-        )
+    with path.open("w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.DictWriter(file, fieldnames=OUTPUT_COLUMNS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
-
     return path
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Check configured organisation career pages."
-    )
-    parser.add_argument(
-        "--targets", default="targets.yaml",
-        help="Path to the targets YAML file.",
-    )
-    parser.add_argument(
-        "--out", default="out/target_leads.csv",
-        help="Output CSV path.",
-    )
-    parser.add_argument(
-        "--delay", type=float, default=0.5,
-        help="Delay between organisations in seconds.",
-    )
+    parser = argparse.ArgumentParser(description="Monitor configured official organisation pages.")
+    parser.add_argument("--targets", default="targets.yaml")
+    parser.add_argument("--out", default="out/target_leads.csv")
+    parser.add_argument("--delay", type=float, default=0.5)
     args = parser.parse_args(argv)
-
     if args.delay < 0:
         print("--delay cannot be negative.")
         return 1
-
     try:
         targets = load_targets(args.targets)
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"Could not load targets: {exc}")
         return 1
-
     if not targets:
         print("No targets found in targets.yaml")
         return 1
 
     print(f"Checking {len(targets)} organisations...")
     rows = []
-
+    seen_leads = set()
     for index, target in enumerate(targets, start=1):
-        name = target.get("name") or target.get("company") or "Unnamed"
-        print(f"[{index}/{len(targets)}] {name}")
-
-        rows.extend(
-            inspect_target(target, delay=args.delay)
-        )
-
+        print(f"[{index}/{len(targets)}] {target.get('name') or target.get('company') or 'Unnamed'}")
+        target_rows = inspect_target(target, delay=args.delay)
+        for row in target_rows:
+            # Deduplicate the same official lead surfaced from overlapping source pages.
+            lead_url = (row.get("lead_url") or "").rstrip("/").lower()
+            dedupe_key = (row.get("organisation", "").strip().lower(), lead_url)
+            if lead_url and row.get("lead_type") == "STUDENT_OPPORTUNITY":
+                if dedupe_key in seen_leads:
+                    continue
+                seen_leads.add(dedupe_key)
+            rows.append(row)
     output = write_csv(rows, args.out)
 
-    status_counts = {}
-    lead_type_counts = {}
-
+    status_counts, type_counts = {}, {}
     for row in rows:
-        status = row["status"]
-        status_counts[status] = status_counts.get(status, 0) + 1
-
-        lead_type = row["lead_type"]
-
-        if lead_type:
-            lead_type_counts[lead_type] = (
-                lead_type_counts.get(lead_type, 0) + 1
-            )
-
+        status_counts[row["status"]] = status_counts.get(row["status"], 0) + 1
+        if row["lead_type"]:
+            type_counts[row["lead_type"]] = type_counts.get(row["lead_type"], 0) + 1
     print("\nFinished.")
     print(f"Organisations checked: {len(targets)}")
+    print(f"Source pages checked: {sum(len(get_target_sources(t)) for t in targets)}")
     print(f"Report rows: {len(rows)}")
-
     print("\nStatus counts:")
-    for status, count in sorted(status_counts.items()):
-        print(f"  {status}: {count}")
-
+    for key, value in sorted(status_counts.items()):
+        print(f"  {key}: {value}")
     print("\nLead type counts:")
-    if lead_type_counts:
-        for lead_type, count in sorted(lead_type_counts.items()):
-            print(f"  {lead_type}: {count}")
-    else:
-        print("  No matching links.")
-
-    student_count = lead_type_counts.get("STUDENT_OPPORTUNITY", 0)
-    print(f"\nStudent-related links found: {student_count}")
+    for key, value in sorted(type_counts.items()):
+        print(f"  {key}: {value}")
+    print(f"\nStudent-related links found: {type_counts.get('STUDENT_OPPORTUNITY', 0)}")
     print(f"CSV report: {output}")
     print("No applications submitted and no emails sent.")
-
     return 0
 
 

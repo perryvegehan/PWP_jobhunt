@@ -171,13 +171,19 @@ def cmd_run(args) -> int:
         path = digest_mod.write(doc, cfg.get("digest_file", "out/digest.html"))
         print(f"\nnothing new today. preview: {path}")
 
+        sent = False
         if args.send:
-                try:
-                    mailer.send(subject, doc)
-                    print("Daily status digest email sent successfully.")
-                except Exception as e:
-                    print(f"Email failed ({type(e).__name__}: {e})")
+            try:
+                mailer.send(subject, doc)
+                sent = True
+                print("Daily status digest email sent successfully.")
+            except Exception as e:
+                print(f"Email failed ({type(e).__name__}: {e})")
+        else:
+            print("  --send not passed, email skipped")
 
+        csv_path = store.export_csv(cfg.get("tracker_csv", "out/tracker.csv"))
+        print(f"tracker: {store.stats()} ({csv_path})")
         return 0
     # ---- compare both profiles without modifying the main tracker
     if mode == "compare":

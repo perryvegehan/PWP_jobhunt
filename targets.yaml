@@ -120,8 +120,14 @@ targets:
     location: Assam Asset, Sivasagar, Jorhat and Guwahati
     focus: [IT, Software, Data, Digital Technology]
     status: monitor
-    careers_url: https://ongcindia.com/en/web/eng/career/recruitment-policy/intern-with-us
-    notes: Official Intern with Us page; student internship queries are directed to the local HR department.
+    sources:
+      - type: internship
+        url: https://ongcindia.com/en/web/eng/career/recruitment-policy/intern-with-us
+      - type: student_scheme
+        url: https://ongcindia.com/en/web/eng/prime-minister-internship-scheme
+      - type: apprenticeship
+        url: https://ongcindia.com/en/web/eng/career/apprenticeship-opportunities
+    notes: Separate official pages for internship, student scheme and apprenticeship; verify current notices and local HR requirements.
 
   - name: Numaligarh Refinery Limited
     category: PSU
@@ -196,8 +202,12 @@ targets:
     location: Bengaluru, India
     focus: [Software, Networking, Data, Space Systems]
     status: monitor
-    careers_url: https://www.istrac.gov.in/Student_Internship.html
-    notes: Monitor official student internship guidelines and apprenticeship notices.
+    sources:
+      - type: internship
+        url: https://www.istrac.gov.in/Student_Internship.html
+      - type: apprenticeship
+        url: https://www.istrac.gov.in/Student_Internship.html
+    notes: Student internship and apprenticeship notices may be linked from this official page; PDF notices are surfaced as links for manual review.
 
   # ==========================================================
   # 5. RESEARCH INSTITUTES
