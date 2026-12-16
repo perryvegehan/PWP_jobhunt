@@ -652,18 +652,26 @@ It uses GitHub Actions secrets and variables for configuration and maintains ded
 
 ### Email Safety
 
-The workflow includes safeguards:
+The workflow runs Monday-Friday at 06:00 IST.
 
-- Scheduled runs do not send emails.
-- Manual runs default to `dry_run=true`.
-- Manual dry runs skip email delivery and generate a digest artifact.
-- Manual runs with `dry_run=false` enable actual email delivery.
+- Scheduled runs send the digest email, including a no-new-matches status email.
+- Manual runs default to `dry_run=true` and do not send email.
+- Manual runs with `dry_run=false` send the digest email.
+- Every run uploads the generated digest and tracker CSV when available.
 
-The generated digest is available as a GitHub Actions artifact.
+Configure these GitHub repository **Actions secrets** before enabling scheduled delivery:
 
-Before using the workflow, configure the required repository secrets and variables.
+- `PROFILE_JSON`: the complete JSON candidate profile (private; do not commit it).
+- `SMTP_USER`: SMTP login username.
+- `SMTP_PASS`: SMTP password/API key.
+- `MAIL_TO`: recipient email address.
+- `SMTP_HOST`: SMTP server hostname, for example `smtp-relay.brevo.com`.
+- `SMTP_PORT`: usually `587` for STARTTLS.
+- `MAIL_FROM`: optional sender address; defaults to `SMTP_USER`.
 
-Never disable the dry-run safeguard unless you explicitly intend to send the digest by email.
+Also configure the relevant Actions **variables** if needed: `LLM_PROVIDER`, `SCREEN_PROVIDER`, `DRAFT_PROVIDER`, `SCREEN_MODEL`, and `DRAFT_MODEL`. Add the API key secret required by the selected LLM provider.
+
+Do not put credentials or your personal profile in repository files. Test delivery with a manual run using `dry_run=false` only when you intend to send an email.
 
 ---
 
