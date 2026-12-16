@@ -35,7 +35,7 @@ NOISE_KEYWORDS = re.compile(
     r"\b(shortlisted|provisionally\s+selected|selected\s+list|selection\s+list|"
     r"interview|cut[\s-]?off|merit\s+list|results?|admit\s+card|"
     r"document\s+verification|exam\s+date|answer\s+key|"
-    r"corrigenda?|radio\s+scripts?|selected\s+for\s+.*"
+    r"corrigendum|corrigenda?|radio\s+scripts?|selected\s+for\s+.*"
     r"(?:training|internship|apprenticeship)|latest\s+on\s+.*scheme|"
     r"recruitment\s+methodology|career\s+progression|research\s+publications?|"
     r"student\s+reports?)\b", re.IGNORECASE,
