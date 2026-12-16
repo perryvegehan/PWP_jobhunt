@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse, urldefrag
-from urllib.request import HTTPRedirectHandler, Request, build_opener, HTTPSHandler
+import requests
 
 import yaml
 
@@ -78,11 +78,6 @@ class PageParser(HTMLParser):
             self._href, self._text, self._inside_anchor = None, [], False
 
 
-class SafeRedirectHandler(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if code in (301, 302, 303, 307, 308):
-            return super().redirect_request(req, fp, code, msg, headers, newurl)
-        return None
 
 
 def load_targets(path: str) -> list[dict]:
@@ -151,39 +146,29 @@ def get_target_url(target: dict) -> str:
     return sources[0]["url"] if sources else ""
 
 
-def make_opener():
-    return build_opener(SafeRedirectHandler(), HTTPSHandler(context=ssl.create_default_context()))
-
-
 def fetch_page(url: str, timeout: int = 20) -> tuple[str, str]:
-    request = Request(url, headers={
-        "User-Agent": USER_AGENT,
-        "Accept": "text/html,application/xhtml+xml,*/*",
-    })
-    try:
-        response = make_opener().open(request, timeout=timeout)
-    except URLError as exc:
-        reason = getattr(exc, "reason", None)
-        if isinstance(reason, ssl.SSLCertVerificationError):
-            try:
-                import certifi
-                context = ssl.create_default_context(cafile=certifi.where())
-                response = build_opener(
-                    SafeRedirectHandler(), HTTPSHandler(context=context)
-                ).open(request, timeout=timeout)
-            except ImportError as retry_exc:
-                raise RuntimeError("SSL verification failed; install certifi to retry.") from retry_exc
-        else:
-            raise
-    with response:
-        content_type = response.headers.get("Content-Type", "")
-        if "text/html" not in content_type.lower():
-            raise ValueError(
-                f"Not an HTML page ({content_type or 'unknown content type'}); "
-                "PDF notices are linked for manual review, not parsed."
-            )
-        charset = response.headers.get_content_charset() or "utf-8"
-        return response.read(3_000_000).decode(charset, errors="replace"), response.geturl()
+    """Fetch HTML with redirect handling and the Requests CA bundle.
+
+    A 403 or timeout remains a CHECK_FAILED result; it is never treated as
+    evidence that the source has no vacancies.
+    """
+    response = requests.get(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "text/html,application/xhtml+xml,*/*",
+        },
+        timeout=timeout,
+        allow_redirects=True,
+    )
+    response.raise_for_status()
+    content_type = response.headers.get("Content-Type", "")
+    if "text/html" not in content_type.lower():
+        raise ValueError(
+            f"Not an HTML page ({content_type or 'unknown content type'}); "
+            "PDF notices are linked for manual review, not parsed."
+        )
+    return response.text[:3_000_000], response.url
 
 
 def classify_link(title: str) -> str | None:
@@ -273,7 +258,7 @@ def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]
                              "NO_MATCHING_LINK", checked_at,
                              "Page reachable; no links matched the configured filters.", source_type)]
         return leads
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError, RuntimeError, ssl.SSLError) as exc:
+    except (requests.RequestException, TimeoutError, OSError, ValueError) as exc:
         return [make_row(target, url, "Page check failed", "", "", "CHECK_FAILED",
                          checked_at, f"{type(exc).__name__}: {exc}", source_type)]
 
