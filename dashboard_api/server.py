@@ -11,6 +11,8 @@ from jobhunt.cli import _load_env
 from jobhunt.store import Store
 from jobhunt import mailer
 from fastapi.responses import HTMLResponse
+import json
+from dashboard_api.auth import install_auth
 
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -22,16 +24,17 @@ with open(ROOT / "config.yaml", encoding="utf-8") as f:
 SEEN_FILE = CONFIG.get("seen_file", "seen.json")
 DIGEST_FILE = CONFIG.get("digest_file", "out/digest.html")
 
-app = FastAPI(title="PWP JobHunt API", version="1.0.0")
+app = FastAPI(title="PWP JobHunt API", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[os.getenv("DASHBOARD_ORIGIN", "http://localhost:5173")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+install_auth(app)
 
 def get_store():
     return Store(SEEN_FILE)
@@ -47,6 +50,38 @@ class EmailRequest(BaseModel):
 class DraftUpdate(BaseModel):
     draft: dict
 
+
+class SettingsUpdate(BaseModel):
+    daily_job_search_enabled: bool
+    daily_email_enabled: bool
+    internship_monitor_enabled: bool
+
+
+
+SETTINGS_FILE = ROOT / 'automation.json'
+DEFAULT_SETTINGS = {
+    'daily_job_search_enabled': True,
+    'daily_email_enabled': True,
+    'internship_monitor_enabled': True,
+}
+
+@app.get('/api/settings')
+def get_settings():
+    if not SETTINGS_FILE.exists():
+        return DEFAULT_SETTINGS
+    try:
+        settings = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(500, 'Automation settings could not be read.')
+    return {key: bool(settings.get(key, default)) for key, default in DEFAULT_SETTINGS.items()}
+
+@app.put('/api/settings')
+def update_settings(payload: SettingsUpdate):
+    settings = payload.model_dump()
+    temporary = SETTINGS_FILE.with_suffix('.tmp')
+    temporary.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
+    temporary.replace(SETTINGS_FILE)
+    return {'success': True, 'settings': settings}
 
 
 @app.get("/api/student-opportunities")
