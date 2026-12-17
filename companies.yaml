@@ -30,9 +30,22 @@ companies:
   - {ats: greenhouse, slug: dropbox,     name: Dropbox}
   - {ats: greenhouse, slug: coinbase,    name: Coinbase}
   - {ats: greenhouse, slug: reddit,      name: Reddit}
-  - {ats: lever,      slug: voleon,      name: Voleon}
+  - {ats: ashby, slug: voleon, name: Voleon}
 
   - {ats: ashby,      slug: openai,      name: OpenAI}
   - {ats: ashby,      slug: ramp,        name: Ramp}
   - {ats: ashby,      slug: linear,      name: Linear}
   - {ats: ashby,      slug: vanta,       name: Vanta}
+  - {ats: greenhouse,
+      slug: razorpaysoftwareprivatelimited,
+      name: Razorpay}
+
+  - {ats: greenhouse,
+      slug: groww,
+      name: Groww}
+
+  - {ats: lever,
+      slug: cred,
+      name: CRED}
+  - {ats: lever, slug: drivetrain, name: Drivetrain}
+  - {ats: greenhouse, slug: enterpret, name: Enterpret}

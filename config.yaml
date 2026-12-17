@@ -1,72 +1,144 @@
-# jobhunt configuration. Everything tunable lives here — no editing Python.
-#
-# Tune `filters` first. It is deterministic, free, and it is what keeps the
-# LLM bill small: roughly 2000 raw postings -> 40 candidates before a single
-# token is spent.
+
+# Personal job search configuration
+
+candidate:
+  currently_enrolled: true
+  expected_graduation_date: '2028-07'
+  target_country: India
 
 filters:
-  # Title regexes, matched case-insensitively against the job title only.
-  # A title must match at least one include AND zero excludes.
-  #
-  # Gotcha: "sde" as a bare regex does NOT match "Software Development
-  # Engineer" — different words entirely. Use \bsde\b for the acronym and
-  # list the spelled-out variants separately, as below.
   include_titles:
-    - '\b(software|backend|back-end|server|platform|infrastructure|infra|systems|distributed|cloud)\b.*\bengineer\b'
-    - '\bengineer\b.*\b(backend|back-end|platform|infrastructure|infra|systems|distributed)\b'
-    - '\bsde\b'
-    - '\bsde\s*-?\s*(i{1,3}|[123])\b'
-    - 'software development engineer'
-    - 'software engineer'
-    - 'site reliability engineer'
+    # Software engineering
+    - '\bsoftware engineer\b'
+    - '\bsoftware development engineer\b'
+    - '\bsite reliability engineer\b'
     - '\bsre\b'
-    - 'member of technical staff'
-    # systems / networking track — matches your DPDK, packet-processing and
-    # kernel background. Drop these if you widen away from low-level work.
-    - '\bnetwork(ing)?\s+(software\s+)?engineer\b'
-    - '\b(kernel|embedded|firmware|driver|packet|dataplane|data plane)\b.*\bengineer\b'
-    - '\bengineer\b.*\b(kernel|packet|dataplane|networking|performance)\b'
-    - '\bperformance engineer\b'
-    - '\bsystems engineer\b'
-    - '\bc\+\+\b.*\bengineer\b'
-    - '\bengineer\b.*\bc\+\+\b'
+    - '\bsde\b'
+    - '\bassociate software engineer\b'
+    - '\bjunior software engineer\b'
+    - '\bbackend\b'
+    - '\bback-end\b'
+    - '\bfull.?stack\b'
+    - '\bpython developer\b'
+    - '\bpython engineer\b'
+    - '\bsoftware intern\b'
+    - '\bsoftware engineering intern\b'
+    - '\bsoftware engineer intern\b'
+    - '\bbackend intern\b'
+    - '\bpython intern\b'
+    - '\bfrontend intern\b'
+    - '\bfront-end intern\b'
+    - '\bfull.?stack intern\b'
 
-  # Anything matching these is dropped even if an include matched.
+    # AI / ML / Data
+    - '\b(ai|artificial intelligence|machine learning|ml)\b.*\b(engineer|developer|intern|researcher)\b'
+    - '\b(engineer|developer|intern|researcher)\b.*\b(ai|artificial intelligence|machine learning|ml)\b'
+    - '\bdata scientist intern\b'
+    - '\bdata science intern\b'
+    - '\bdata analyst intern\b'
+    - '\bmachine learning intern\b'
+    - '\bdeep learning intern\b'
+    - '\bnlp intern\b'
+    - '\bnatural language processing intern\b'
+    - '\bcomputer vision intern\b'
+    - '\bmlops intern\b'
+    - '\bapplied scientist intern\b'
+
+    # Research
+    - '\bresearch intern\b'
+    - '\bresearch assistant\b'
+    - '\bresearch engineer intern\b'
+    - '\bundergraduate researcher\b'
+
+    # Other technical opportunities
+    - '\bgraduate engineer trainee\b'
+    - '\bgraduate trainee\b'
+    - '\btrainee engineer\b'
+    - '\btechnical intern\b'
+    - '\bqa automation intern\b'
+    # Additional fresher and graduate roles
+    - '\bsoftware developer\b'
+    - '\bassociate engineer\b'
+    - '\b(quality assurance engineering|qae)\b.*\bintern\b'
+    - '\bassociate developer\b'
+    - '\bgraduate software engineer\b'
+    - '\bnew grad\b'
+    - '\bentry.?level software\b'
+    - '\bjunior python developer\b'
+    - '\bai engineer\b'
+    - '\bml engineer\b'
+    - '\bdata engineer\b'
+    - '\bdata analyst\b'
+    - '\bresearch engineer\b'
+    - '\btechnology analyst\b'
+    - '\bengineering trainee\b'
+    - '\bdeveloper intern\b'
+    - '\btechnology intern\b'
+
+    # Additional AI / GenAI / LLM internships
+    - '\b(ai intern|artificial intelligence intern)\b'
+    - '\b(gen.?ai|generative ai) intern\b'
+    - '\b(llm intern|large language model intern)\b'
+    - '\b(rag intern|prompt engineering intern)\b'
+    - '\b(ai research intern|ml research intern)\b'
+    - '\b(applied ai intern|ai developer intern)\b'
+
+    # Data and analytics internships
+    - '\b(data engineer intern|data engineering intern)\b'
+    - '\b(analytics intern|business intelligence intern)\b'
+    - '\b(big data intern|data science trainee)\b'
+
+    # Software and infrastructure internships
+    - '\b(web developer intern|web development intern)\b'
+    - '\b(cloud engineer intern|cloud computing intern)\b'
+    - '\b(devops intern|site reliability intern)\b'
+    - '\b(cybersecurity intern|security engineer intern)\b'
+    - '\b(test engineer intern|software testing intern)\b'
+    - '\b(qa intern|quality assurance intern)\b'
+
+    # Student and graduate opportunities
+    - '\b(student researcher|undergraduate research assistant)\b'
+    - '\bresearch trainee\b'
+    - '\bengineering intern\b'
+    - '\btechnical graduate trainee\b'
+    - '\bgraduate developer\b'
+    - '\bentry.?level developer\b'
+
+
   exclude_titles:
-    - '\b(staff|principal|distinguished|fellow|architect)\b'      # too senior for now
-    # "Senior" at 2.5 years is a consistent 3-4 from the screener — dropping it
-    # here is free, dropping it after an LLM call is not. Delete this line once
-    # you are ~4 years in, or if you want to stretch-apply anyway.
-    - '\bsenior\b'
-    - '\b(director|vp|vice president|head of|chief|cto)\b'
+    - '\b(staff|principal|distinguished|fellow|architect)\b'
+    - '\b(sr\.?|senior|lead|director|vp|vice president|head of|chief|cto)\b'
     - '\b(manager|management)\b'
-    - '\b(intern|internship|apprentice|trainee)\b'                # too junior
     - '\b(sales|account executive|marketing|recruit|support|success)\b'
-    - '\b(frontend|front-end|ios|android|mobile|game|designer)\b' # wrong discipline
-    - '\b(data scientist|machine learning scientist|research scientist)\b'
+    - '\b(ios|android|mobile|game|designer)\b'
 
-  # Substrings matched against "<location> <title>", case-insensitive.
-  # Leave empty to accept every location.
   locations:
+    - india
     - bangalore
     - bengaluru
-    - india
+    - hyderabad
+    - pune
+    - gurgaon
+    - gurugram
+    - noida
+    - delhi
+    - mumbai
+    - chennai
+    - kolkata
+    - guwahati
+    - jorhat
+    - assam
+    - remote
 
-  # If true, anything reading as remote passes the location gate.
   allow_remote: true
-
-  # Drop postings older than this. Set to null to disable.
-  # Boards often re-stamp `updated_at`, so this is a soft signal, not a promise.
   max_age_days: 30
 
-# --- LLM stages -------------------------------------------------------------
-screen_batch_size: 8      # jobs per screening call. Higher = cheaper, sloppier.
-screen_jd_chars: 1400     # JD truncation for screening
-draft_jd_chars: 6000      # JD truncation for drafting
-score_threshold: 7.0      # below this, no draft and no digest slot
-max_per_digest: 5         # hard cap on expensive draft calls per run
+screen_batch_size: 8
+screen_jd_chars: 6000
+draft_jd_chars: 6000
+score_threshold: 7.0
+max_per_digest: 5
 
-# --- paths ------------------------------------------------------------------
 companies_file: companies.yaml
 profile_file: profile.json
 seen_file: seen.json

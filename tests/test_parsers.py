@@ -186,3 +186,38 @@ def test_allow_remote_is_what_lets_an_out_of_region_remote_role_through():
 def test_empty_filters_keep_everything():
     jobs = fetch_all_mock()
     assert len(prefilter(jobs, {})) == len(jobs)
+
+
+@pytest.mark.parametrize(
+    "location, expected",
+    [
+        ("Bengaluru, India", True),
+        ("Delhi, India", True),
+        ("Remote - India", True),
+        ("Remote - United States", False),
+        ("Remote - USA", False),
+        ("Remote - Canada", False),
+        ("Remote - Mexico", False),
+        ("Remote - Brazil", False),
+        ("Remote - Global", True),
+        ("Remote", True),
+        ("Bengaluru, India; Remote - India", True),
+        ("Remote - India, Remote - US", False),
+        ("Remote - India, Remote - Canada", False),
+    ],
+)
+def test_remote_and_india_location_rules(location, expected):
+    from jobhunt.fetch import Job
+
+    job = Job(
+        job_id="greenhouse:test:1",
+        ats="greenhouse",
+        company="Test",
+        title="Backend Engineer",
+        location=location,
+        url="https://example.com",
+        description="Python",
+    )
+
+    kept = prefilter([job], FILTERS)
+    assert bool(kept) is expected, location

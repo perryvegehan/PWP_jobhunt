@@ -1,0 +1,262 @@
+
+# Additional employer and opportunity targets.
+#
+# These are NOT automatically fetched by the ATS scraper.
+# Used by the official-careers-page monitoring workflow.
+#
+# status:
+#   monitor     = monitor official vacancy announcements
+#   outreach    = potential direct-outreach employer
+#   incubator   = source for discovering additional startups
+#
+# Important:
+# A careers_url is a monitoring page, NOT confirmation of an active vacancy.
+# Blank URLs are intentionally left blank until an official source is verified.
+
+targets:
+
+  # ==========================================================
+  # 1. JORHAT AND NEARBY STARTUPS / COMPANIES
+  # ==========================================================
+
+  - name: Innect Technologies
+    category: local_startup
+    location: Jorhat, Assam
+    focus: [AI, IoT, AgriTech, Python]
+    status: outreach
+    careers_url:
+    notes: Explore software and AI project opportunities; verify official careers page.
+
+  - name: OZOSOFT
+    category: local_software_company
+    location: Guwahati, Assam
+    focus: [Web Development, Software Development]
+    status: outreach
+    careers_url: https://www.ozosoft.in/career
+    notes: Official careers page lists roles and an internship section; verify current openings and eligibility.
+
+  - name: Mizuora Software
+    category: local_software_company
+    location: Jorhat region, Assam
+    focus: [Python, Web Development, Software Development]
+    status: outreach
+    careers_url:
+    notes: Small software studio; verify current operations and official contact details.
+
+  - name: InventBee Innovations
+    category: startup
+    location: Guwahati, Assam
+    focus: [Software Development, Digital Products, IT]
+    status: outreach
+    careers_url:
+    notes: Potential software and product-development outreach; official careers URL not verified.
+
+  - name: TechVariable
+    category: software_company
+    location: Guwahati, Assam
+    focus: [Software Engineering, Data Engineering, Healthcare Technology]
+    status: outreach
+    careers_url:
+    notes: Investigate engineering and data-related opportunities; verify official careers URL.
+
+  - name: SynthWeb
+    category: software_company
+    location: Guwahati, Assam
+    focus: [Web Development, Software Development]
+    status: outreach
+    careers_url:
+    notes: Verify internship availability and official careers URL directly.
+
+  - name: CHRP-INDIA
+    category: technology_company
+    location: Jorhat, Assam
+    focus: [Software, XR, Technology]
+    status: outreach
+    careers_url:
+    notes: Verify technical roles with the regional office.
+
+  # ==========================================================
+  # 2. STARTUP ECOSYSTEM / DISCOVERY SOURCES
+  # ==========================================================
+
+  - name: Assam Startup The Nest
+    category: startup_incubator
+    location: Guwahati, Assam
+    focus: [Startup Discovery, Technology, Entrepreneurship]
+    status: incubator
+    careers_url:
+    notes: Discover startups and founder-led companies; not a direct vacancy feed.
+
+  - name: IIT Guwahati Technology Incubation Centre
+    category: startup_incubator
+    location: Guwahati, Assam
+    focus: [AI, DeepTech, Software, Robotics]
+    status: incubator
+    careers_url:
+    notes: Discover incubated technology startups and potential project opportunities.
+
+  - name: NEATEHUB
+    category: startup_incubator
+    location: Jorhat, Assam
+    focus: [AgriTech, AI, IoT, Rural Technology]
+    status: incubator
+    careers_url:
+    notes: Discover incubated startups and technology projects.
+
+  # ==========================================================
+  # 3. ASSAM / NORTHEAST PSUs
+  # ==========================================================
+
+  - name: Oil India Limited
+    category: PSU
+    location: Duliajan, Assam
+    focus: [IT, Software, Data, Digital Technology]
+    status: monitor
+    careers_url: https://www.oilindia.nic.in/careeroil
+    notes: Official career page; monitor recruitment and check separately for student internships and apprenticeships.
+
+  - name: ONGC
+    category: PSU
+    location: Assam Asset, Sivasagar, Jorhat and Guwahati
+    focus: [IT, Software, Data, Digital Technology]
+    status: monitor
+    sources:
+      - type: internship
+        url: https://ongcindia.com/en/web/eng/career/recruitment-policy/intern-with-us
+      - type: student_scheme
+        url: https://ongcindia.com/en/web/eng/prime-minister-internship-scheme
+      - type: apprenticeship
+        url: https://ongcindia.com/en/web/eng/career/apprenticeship-opportunities
+    notes: Separate official pages for internship, student scheme and apprenticeship; verify current notices and local HR requirements.
+
+  - name: Numaligarh Refinery Limited
+    category: PSU
+    location: Numaligarh, Assam
+    focus: [IT, Software, Data, Digital Systems]
+    status: monitor
+    careers_url:
+    notes: Monitor official careers and training announcements; official URL still to be verified.
+
+  - name: Indian Oil Corporation
+    category: PSU
+    location: Guwahati, Assam and India
+    focus: [IT, Software, Data, Digital Technology]
+    status: monitor
+    careers_url: https://iocl.com/pages/careers-overview
+    notes: Official careers overview; also monitor the separate apprenticeship and latest job-opening pages.
+
+  - name: Power Grid Corporation
+    category: PSU
+    location: Northeast India
+    focus: [IT, Networking, Cybersecurity, Software]
+    status: monitor
+    careers_url: https://powergrid.in/en/job-opportunities
+    notes: Official job-opportunities page; check discipline-specific eligibility before applying.
+
+  - name: NTPC
+    category: PSU
+    location: India
+    focus: [IT, Software, Data, Digital Systems]
+    status: monitor
+    careers_url:
+    notes: Monitor official careers and internship announcements; official URL still to be verified.
+
+  # ==========================================================
+  # 4. ISRO / SPACE / REMOTE SENSING
+  # ==========================================================
+
+  - name: ISRO Department of Space
+    category: government_research
+    location: India
+    focus: [AI, ML, Python, Image Processing, Software]
+    status: monitor
+    careers_url: https://www.isro.gov.in/InternshipAndProjects.html
+    notes: Check centre-specific eligibility, semester requirements and application windows.
+
+  - name: North Eastern Space Applications Centre
+    category: government_research
+    location: Umiam, Meghalaya
+    focus: [Remote Sensing, GIS, Image Processing, Software]
+    status: monitor
+    careers_url: https://nesac.gov.in/outreach/
+    notes: Official outreach page includes student internship and project trainee information; check application timelines.
+
+  - name: Indian Institute of Remote Sensing
+    category: government_research
+    location: Dehradun, Uttarakhand
+    focus: [AI, ML, GIS, Remote Sensing, Image Processing]
+    status: monitor
+    careers_url: https://www.iirs.gov.in/content/external-student-internship
+    notes: Existing official internship URL; automated access returned HTTP 403, so review manually. Check CGPA, semester, NOC and application windows.
+
+  - name: UR Rao Satellite Centre
+    category: government_research
+    location: Bengaluru, Karnataka
+    focus: [Software, AI, Data, Space Technology]
+    status: monitor
+    careers_url: https://www.ursc.gov.in/hrd/students.jsp
+    notes: Official student information page; also review research opportunities and student satellite pages.
+
+  - name: ISRO ISTRAC
+    category: government_research
+    location: Bengaluru, India
+    focus: [Software, Networking, Data, Space Systems]
+    status: monitor
+    sources:
+      - type: internship
+        url: https://www.istrac.gov.in/Student_Internship.html
+      - type: apprenticeship
+        url: https://www.istrac.gov.in/Student_Internship.html
+    notes: Student internship and apprenticeship notices may be linked from this official page; PDF notices are surfaced as links for manual review.
+
+  # ==========================================================
+  # 5. RESEARCH INSTITUTES
+  # ==========================================================
+
+  - name: CSIR-NEIST
+    category: research_institute
+    location: Jorhat, Assam
+    focus: [AI, Data Science, Scientific Computing, Software]
+    status: monitor
+    careers_url:
+    notes: Prioritise student projects and research opportunities; official student-opportunity URL still to be verified.
+
+  - name: IIT Guwahati
+    category: research_institute
+    location: Guwahati, Assam
+    focus: [AI, ML, NLP, Computer Vision, Research]
+    status: monitor
+    careers_url:
+    notes: Monitor faculty projects, internships and research assistant roles; check individual department and faculty announcements.
+
+  - name: NIT Silchar
+    category: research_institute
+    location: Silchar, Assam
+    focus: [AI, ML, Data Science, Research]
+    status: monitor
+    careers_url:
+    notes: Monitor CSE faculty projects and research opportunities; check department announcements.
+
+  - name: IISc Bangalore
+    category: research_institute
+    location: Bengaluru, Karnataka
+    focus: [AI, ML, Deep Learning, Research]
+    status: monitor
+    careers_url:
+    notes: Monitor undergraduate research opportunities and faculty project announcements.
+
+  - name: National Informatics Centre
+    category: government_research
+    location: Assam and India
+    focus: [Python, Software, Data, Government IT]
+    status: monitor
+    careers_url: https://cem.nic.in/index.php/content/index/academic-projects
+    notes: NIC academic projects page; includes final-year projects and Digital India Internship information. Also monitor NICSI separately for its internship programme.
+
+  - name: MeitY
+    category: government_programme
+    location: India
+    focus: [AI, Software, Digital India, Research]
+    status: monitor
+    careers_url: https://www.meity.gov.in/offerings/schemes-and-services/details/digital-india-bhashini-internship-programme-ITOyMjMtQWa
+    notes: Monitor Digital India and official internship programmes.

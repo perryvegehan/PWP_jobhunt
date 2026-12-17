@@ -21,7 +21,24 @@ def _badge(score: float | None) -> str:
     return (f'<span style="background:{color};color:#0f1115;font-weight:700;'
             f'padding:3px 9px;border-radius:999px;font-size:13px;">{s:.1f}</span>')
 
+def _eligibility_badge(eligibility: str | None) -> str:
+    labels = {
+        "eligible": ("Eligible", "#238636"),
+        "unclear": ("Verify eligibility", "#d29922"),
+        "ineligible": ("Ineligible", "#da3633"),
+    }
 
+    label, color = labels.get(
+        (eligibility or "unclear").lower(),
+        ("Verify eligibility", "#d29922"),
+    )
+
+    return (
+        f'<span style="display:inline-block;background:{color};'
+        f'color:#ffffff;font-weight:700;padding:4px 9px;'
+        f'border-radius:999px;font-size:11px;">'
+        f'{label}</span>'
+    )
 def _bullets(items: list[str]) -> str:
     if not items:
         return ""
@@ -61,6 +78,16 @@ def _card(j: Job) -> str:
     <div style="padding-left:12px;">{_badge(j.score)}</div>
   </div>
   <div style="color:{MUTED};font-size:13px;margin-top:5px;">{html.escape(meta)}</div>
+  <div style="margin-top:10px;">
+    {_eligibility_badge(j.eligibility)}
+    <span style="color:{MUTED};font-size:11px;margin-left:8px;">
+      Opportunity: {html.escape(j.opportunity_type or "other").replace("_", " ").title()}
+    </span>
+  </div>
+  <div style="color:{MUTED};font-size:11px;margin-top:6px;">
+    Eligibility is an AI assessment based on the available job description.
+    Verify requirements with the employer before applying.
+  </div>
   {para(j.reason or "")}
   {_section("Why it fits", para(d.get("fit_summary", "")))}
   {_section("Resume bullets for this role", _bullets(d.get("tailored_bullets", [])))}
@@ -86,14 +113,14 @@ def build(jobs: list[Job], scanned: int, candidates: int, stats: dict) -> tuple[
     else:
         body = (f'<div style="background:{CARD};border:1px solid {LINE};border-radius:12px;'
                 f'padding:24px;color:{MUTED};font-size:14px;">Scanned {scanned} postings, '
-                f'nothing cleared the bar today. Boards are quiet on weekends.</div>')
+                f'no new opportunities met the screening criteria today.</div>')
 
     html_doc = f"""<!doctype html><html><body style="margin:0;padding:20px;background:{BG};
 font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <div style="max-width:640px;margin:0 auto;">
   <div style="color:{TEXT};font-size:22px;font-weight:800;">Your job digest</div>
   <div style="color:{MUTED};font-size:13px;margin:6px 0 20px 0;">
-    {today} · scanned {scanned} postings · {candidates} passed filters ·
+    {today} · scanned {scanned} postings · {candidates} new candidates ·
     {len(jobs)} made the cut<br>
     tracker: {stats.get('tracked', 0)} seen · {stats.get('applied', 0)} applied
   </div>

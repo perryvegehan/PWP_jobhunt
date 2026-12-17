@@ -1,0 +1,85 @@
+name: JobHunt controls
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Choose what JobHunt should do
+        type: choice
+        required: true
+        default: resume_all
+        options:
+          - pause_all
+          - resume_all
+          - pause_emails
+          - resume_emails
+          - pause_internship_monitor
+          - resume_internship_monitor
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jobhunt-controls
+  cancel-in-progress: false
+
+jobs:
+  update-settings:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update automation settings
+        env:
+          CONTROL_ACTION: ${{ inputs.action }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path("automation.json")
+          settings = json.loads(path.read_text(encoding="utf-8"))
+
+          action = os.environ["CONTROL_ACTION"]
+          if action == "pause_all":
+              settings.update({
+                  "daily_job_search_enabled": False,
+                  "daily_email_enabled": False,
+                  "internship_monitor_enabled": False,
+              })
+          elif action == "resume_all":
+              settings.update({
+                  "daily_job_search_enabled": True,
+                  "daily_email_enabled": True,
+                  "internship_monitor_enabled": True,
+              })
+          elif action == "pause_emails":
+              settings["daily_email_enabled"] = False
+          elif action == "resume_emails":
+              settings["daily_email_enabled"] = True
+          elif action == "pause_internship_monitor":
+              settings["internship_monitor_enabled"] = False
+          elif action == "resume_internship_monitor":
+              settings["internship_monitor_enabled"] = True
+          else:
+              raise SystemExit(f"Unknown action: {action}")
+
+          path.write_text(json.dumps(settings, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(settings, indent=2))
+          PY
+
+      - name: Save control setting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add automation.json
+          if git diff --cached --quiet; then
+            echo "Settings already match the selected action."
+          else
+            git commit -m "chore: update JobHunt automation controls"
+            git push
+          fi
