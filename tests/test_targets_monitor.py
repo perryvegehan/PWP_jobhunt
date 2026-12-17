@@ -97,3 +97,89 @@ def test_inspect_source_ignores_media_links(monkeypatch):
     assert [row["lead_url"] for row in rows if row["lead_url"]] == [
         "https://example.org/internships"
     ]
+
+def test_research_opportunities_are_classified_as_student_leads():
+    assert classify_link("Research Opportunities for Students") == "STUDENT_OPPORTUNITY"
+    assert classify_link("Undergraduate Research Programme") == "STUDENT_OPPORTUNITY"
+    assert classify_opportunity("research", "Research Opportunities") == "RESEARCH_PROJECT"
+
+
+def test_general_careers_links_are_excluded_by_default(monkeypatch):
+    from jobhunt import targets
+
+    monkeypatch.setattr(
+        targets,
+        "fetch_page",
+        lambda url: (
+            '<a href="/careers">Careers</a>'
+            '<a href="/internships">Student Internship</a>',
+            "https://example.org",
+        ),
+    )
+    monkeypatch.setattr(targets.time, "sleep", lambda _: None)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "careers", "url": "https://example.org"},
+        delay=0,
+    )
+    assert [row["lead_title"] for row in rows] == ["Student Internship"]
+
+
+def test_general_careers_links_can_be_included_on_request(monkeypatch):
+    from jobhunt import targets
+
+    monkeypatch.setattr(
+        targets,
+        "fetch_page",
+        lambda url: (
+            '<a href="/careers">Careers</a>'
+            '<a href="/internships">Student Internship</a>',
+            "https://example.org",
+        ),
+    )
+    monkeypatch.setattr(targets.time, "sleep", lambda _: None)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "careers", "url": "https://example.org"},
+        delay=0,
+        include_general=True,
+    )
+    assert {row["lead_title"] for row in rows} == {
+        "Careers", "Student Internship"
+    }
+
+
+def test_reachable_page_without_student_links_is_not_a_vacancy(monkeypatch):
+    from jobhunt import targets
+
+    monkeypatch.setattr(
+        targets,
+        "fetch_page",
+        lambda url: (
+            '<a href="/careers">Careers</a>'
+            '<a href="/recruitment">Recruitment</a>',
+            "https://example.org",
+        ),
+    )
+    monkeypatch.setattr(targets.time, "sleep", lambda _: None)
+    rows = targets.inspect_source(
+        {"name": "Example"},
+        {"type": "careers", "url": "https://example.org"},
+        delay=0,
+    )
+    assert len(rows) == 1
+    assert rows[0]["status"] == "NO_MATCHING_LINK"
+    assert "no student-related links" in rows[0]["note"]
+
+def test_legacy_url_fields_are_all_preserved_and_deduplicated():
+    target = {
+        "sources": [{"type": "internship", "url": "https://example.org/internships"}],
+        "careers_url": "https://example.org/careers",
+        "internship_url": "https://example.org/internships/",
+        "urls": {"opportunities_url": "https://example.org/opportunities"},
+    }
+    assert get_target_sources(target) == [
+        {"type": "internship", "url": "https://example.org/internships"},
+        {"type": "careers", "url": "https://example.org/careers"},
+        {"type": "opportunities", "url": "https://example.org/opportunities"},
+    ]

@@ -142,6 +142,64 @@ def student_opportunities(status: str = "", search: str = ""):
     }
 
 
+@app.get("/api/student-opportunities")
+def student_opportunities(status: str = "", search: str = ""):
+    """Return official-source monitoring leads without implying they are open."""
+    path = ROOT / "out" / "target_leads.csv"
+    if not path.exists():
+        return {
+            "available": False,
+            "total": 0,
+            "summary": {},
+            "opportunities": [],
+            "message": "No official-source report found. Run python -m jobhunt.targets.",
+        }
+
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+
+    opportunities = [
+        row for row in rows
+        if row.get("lead_type") == "STUDENT_OPPORTUNITY"
+    ]
+    # The monitor report is already deduplicated by organisation and lead URL;
+    # retain defensive deduplication for older generated CSV files.
+    unique = {}
+    for row in opportunities:
+        key = (
+            (row.get("organisation") or "").strip().lower(),
+            (row.get("lead_url") or "").strip().rstrip("/").lower(),
+        )
+        if key[1]:
+            unique.setdefault(key, row)
+    opportunities = list(unique.values())
+
+    if status:
+        opportunities = [row for row in opportunities if row.get("status") == status]
+    if search:
+        term = search.lower()
+        opportunities = [
+            row for row in opportunities
+            if term in " ".join(str(row.get(key, "")) for key in (
+                "organisation", "lead_title", "location", "opportunity_type"
+            )).lower()
+        ]
+
+    summary = {}
+    for row in rows:
+        key = row.get("status") or "UNKNOWN"
+        summary[key] = summary.get(key, 0) + 1
+
+    return {
+        "available": True,
+        "total": len(opportunities),
+        "summary": summary,
+        "opportunities": opportunities,
+        "checked_at": max((row.get("checked_at", "") for row in rows), default=""),
+        "message": "Links require manual verification. The report does not confirm open vacancies.",
+    }
+
+
 @app.get("/api/drafts")
 def list_drafts():
     store = get_store()

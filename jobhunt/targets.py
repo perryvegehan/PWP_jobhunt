@@ -25,7 +25,9 @@ STUDENT_KEYWORDS = re.compile(
     r"student\s+(?:opportunit\w*|internships?|projects?|training)|"
     r"apprenticeships?|apprentice\s+training|engagement\s+of\s+apprentices?|"
     r"students?\s+endeavour|project\s+trainees?|student\s+trainees?|"
-    r"graduate\s+apprentices?)\b", re.IGNORECASE,
+    r"graduate\s+apprentices?|research\s+opportunit\w*|"
+    r"undergraduate\s+research|summer\s+research|winter\s+research|"
+    r"student\s+project\s+opportunit\w*)\b", re.IGNORECASE,
 )
 GENERAL_KEYWORDS = re.compile(
     r"\b(careers?|jobs?|vacanc(?:y|ies)|recruitment|openings?|"
@@ -116,27 +118,34 @@ def get_target_sources(target: dict) -> list[dict]:
                 continue
             if isinstance(url, str) and url.strip().startswith(("https://", "http://")):
                 sources.append({"type": source_type, "url": url.strip()})
-    if sources:
-        # Deduplicate URLs while retaining their first declared source type.
-        unique, seen = [], set()
-        for source in sources:
-            key = source["url"].rstrip("/").lower()
-            if key not in seen:
-                seen.add(key)
-                unique.append(source)
-        return unique
-
+    # Keep every configured source. New-style sources and legacy URL fields
+    # can coexist during migration; deduplication below prevents double checks.
     for key in URL_KEYS:
         value = target.get(key)
         if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
-            return [{"type": "careers", "url": value.strip()}]
+            sources.append({
+                "type": key.removesuffix("_url") if key.endswith("_url") else "careers",
+                "url": value.strip(),
+            })
+
     legacy_urls = target.get("urls")
     if isinstance(legacy_urls, dict):
         for key in URL_KEYS:
             value = legacy_urls.get(key)
             if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
-                return [{"type": key.removesuffix("_url"), "url": value.strip()}]
-    return []
+                sources.append({
+                    "type": key.removesuffix("_url") if key.endswith("_url") else "careers",
+                    "url": value.strip(),
+                })
+
+    # Deduplicate URLs while retaining their first declared source type.
+    unique, seen = [], set()
+    for source in sources:
+        key = source["url"].rstrip("/").lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(source)
+    return unique
 
 
 def get_target_url(target: dict) -> str:
@@ -185,10 +194,20 @@ def classify_opportunity(source_type: str, title: str) -> str:
     text = f"{source_type} {title}".lower()
     if "apprent" in text:
         return "APPRENTICESHIP"
-    if "intern" in text or "training" in text:
+    if any(term in text for term in ("intern", "summer training", "winter training")):
         return "INTERNSHIP"
-    if "student" in text or "project" in text or "endeavour" in text:
+    if any(term in text for term in (
+        "research opportunit", "undergraduate research", "summer research",
+        "winter research",
+    )):
+        return "RESEARCH_PROJECT"
+    if any(term in text for term in (
+        "student", "project trainee", "project student", "endeavour",
+        "undergraduate", "summer project", "winter project",
+    )):
         return "STUDENT_PROGRAMME"
+    if "training" in text:
+        return "INTERNSHIP"
     return "GENERAL"
 
 
@@ -218,7 +237,8 @@ def make_row(target: dict, source_url: str, title: str, lead_url: str,
     }
 
 
-def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]:
+def inspect_source(target: dict, source: dict, delay: float = 0.5,
+                   include_general: bool = False) -> list[dict]:
     url, source_type = source["url"], source["type"]
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
@@ -239,6 +259,9 @@ def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]
             lead_type = classify_link(title)
             if lead_type is None:
                 continue
+            # Broad careers pages are optional so they cannot drown student leads.
+            if lead_type == "GENERAL_INFO" and not include_general:
+                continue
             key = full_url.rstrip("/").lower()
             if key in seen_urls:
                 continue
@@ -255,14 +278,17 @@ def inspect_source(target: dict, source: dict, delay: float = 0.5) -> list[dict]
         if not leads:
             return [make_row(target, final_url, "No relevant links found", "", "",
                              "NO_MATCHING_LINK", checked_at,
-                             "Page reachable; no links matched the configured filters.", source_type)]
+                             ("Page reachable; no student-related links matched the configured filters."
+                              if not include_general else
+                              "Page reachable; no links matched the configured filters."), source_type)]
         return leads
     except (requests.RequestException, TimeoutError, OSError, ValueError) as exc:
         return [make_row(target, url, "Page check failed", "", "", "CHECK_FAILED",
                          checked_at, f"{type(exc).__name__}: {exc}", source_type)]
 
 
-def inspect_target(target: dict, delay: float = 0.5) -> list[dict]:
+def inspect_target(target: dict, delay: float = 0.5,
+                   include_general: bool = False) -> list[dict]:
     sources = get_target_sources(target)
     if not sources:
         checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -270,7 +296,8 @@ def inspect_target(target: dict, delay: float = 0.5) -> list[dict]:
                          checked_at, "Add a verified official careers, internship or opportunities URL.")]
     rows = []
     for source in sources:
-        rows.extend(inspect_source(target, source, delay=delay))
+        rows.extend(inspect_source(target, source, delay=delay,
+                                   include_general=include_general))
     return rows
 
 
@@ -289,6 +316,8 @@ def main(argv=None) -> int:
     parser.add_argument("--targets", default="targets.yaml")
     parser.add_argument("--out", default="out/target_leads.csv")
     parser.add_argument("--delay", type=float, default=0.5)
+    parser.add_argument("--include-general", action="store_true",
+                        help="also include broad careers/recruitment links in the CSV")
     args = parser.parse_args(argv)
     if args.delay < 0:
         print("--delay cannot be negative.")
@@ -307,11 +336,14 @@ def main(argv=None) -> int:
     seen_leads = set()
     for index, target in enumerate(targets, start=1):
         print(f"[{index}/{len(targets)}] {target.get('name') or target.get('company') or 'Unnamed'}")
-        target_rows = inspect_target(target, delay=args.delay)
+        target_rows = inspect_target(target, delay=args.delay,
+                                      include_general=args.include_general)
         for row in target_rows:
-            # Deduplicate the same official lead surfaced from overlapping source pages.
+            # Deduplicate every discovered link across overlapping source pages.
             lead_url = (row.get("lead_url") or "").rstrip("/").lower()
             dedupe_key = (row.get("organisation", "").strip().lower(), lead_url)
+            # Preserve the existing behaviour: deduplicate student leads across
+            # overlapping official pages without suppressing general information rows.
             if lead_url and row.get("lead_type") == "STUDENT_OPPORTUNITY":
                 if dedupe_key in seen_leads:
                     continue
@@ -336,6 +368,8 @@ def main(argv=None) -> int:
         print(f"  {key}: {value}")
     print(f"\nStudent-related links found: {type_counts.get('STUDENT_OPPORTUNITY', 0)}")
     print(f"CSV report: {output}")
+    if not args.include_general:
+        print("General careers/recruitment links excluded; use --include-general to include them.")
     print("No applications submitted and no emails sent.")
     return 0
 
